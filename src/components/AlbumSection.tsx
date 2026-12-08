@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { upload } from '@vercel/blob/client';
 import {
   Upload,
   Plus,
@@ -21,7 +22,11 @@ import {
   ArrowLeft,
   MapPin,
   Layers,
-  Star
+  Star,
+  Lock,
+  Unlock,
+  LogOut,
+  Loader2
 } from 'lucide-react';
 import { AlbumPhoto, LocationAlbum } from '../types/portfolio';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -31,22 +36,31 @@ import {
   resolveAlbumDisplayName,
   parseUploadFilename,
   hasVietnameseDiacritics,
+  toAlbumSlug,
+  sanitizeUploadFilename,
   AlbumSummaryMeta
 } from '../utils/albumGrouping';
 
-const STORAGE_KEY = 'portfolio_custom_album_photos_v1';
-const STORAGE_COVERS_KEY = 'portfolio_custom_album_covers_v1';
-
 interface PreviewUploadItem {
   id: string;
-  dataUrl: string;
+  previewUrl: string;
+  compressedFile: File;
   fileName: string;
   title: string;
   albumKey: string;
   albumName: string;
 }
 
-const getDefaultAlbumNameForLegacyPhoto = (photo: AlbumPhoto): string => {
+type PendingAdminAction =
+  | { type: 'upload' }
+  | { type: 'drop'; files: File[] }
+  | { type: 'rename'; album: LocationAlbum }
+  | { type: 'move'; photo: AlbumPhoto }
+  | { type: 'delete'; photo: AlbumPhoto }
+  | { type: 'clear-all' }
+  | null;
+
+const getDefaultAlbumNameForPhoto = (photo: AlbumPhoto): string => {
   if (photo.albumName && photo.albumName.trim()) {
     return photo.albumName.trim();
   }
@@ -65,7 +79,6 @@ const reconcilePreviewBatch = (
   items: PreviewUploadItem[],
   existingAlbums: AlbumSummaryMeta[]
 ): PreviewUploadItem[] => {
-  // Thu thập tên có dấu tốt nhất cho từng key trong lô ảnh hiện tại
   const bestNameByKey = new Map<string, string>();
   const combinedMeta: AlbumSummaryMeta[] = [...existingAlbums];
 
@@ -93,42 +106,22 @@ const reconcilePreviewBatch = (
 };
 
 export const AlbumSection: React.FC = () => {
-  // Danh sách ảnh đã tải lên
-  const [photos, setPhotos] = useState<AlbumPhoto[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed: AlbumPhoto[] = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            return parsed.map((p) => ({
-              ...p,
-              albumName: getDefaultAlbumNameForLegacyPhoto(p)
-            }));
-          }
-        }
-      } catch (e) {
-        console.error('Lỗi đọc ảnh từ localStorage:', e);
-      }
-    }
-    return [];
-  });
+  // Danh sách ảnh đọc từ Vercel Blob
+  const [photos, setPhotos] = useState<AlbumPhoto[]>([]);
+  const [albumCovers, setAlbumCovers] = useState<Record<string, string>>({});
+  const [isLoadingPhotos, setIsLoadingPhotos] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [blobConfigured, setBlobConfigured] = useState<boolean>(true);
 
-  // Ảnh bìa tùy chọn theo từng albumKey -> photoId
-  const [albumCovers, setAlbumCovers] = useState<Record<string, string>>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(STORAGE_COVERS_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          return parsed && typeof parsed === 'object' ? parsed : {};
-        }
-      } catch (e) {
-        console.error('Lỗi đọc ảnh bìa album từ localStorage:', e);
-      }
-    }
-    return {};
-  });
+  // Phiên đăng nhập quản trị (lưu token trong bộ nhớ JS, xác thực phía server bằng ADMIN_PASSWORD)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [adminPasswordInput, setAdminPasswordInput] = useState<string>('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
+  const [pendingAction, setPendingAction] = useState<PendingAdminAction>(null);
+
+  const isAdminAuthenticated = Boolean(adminToken);
 
   // Chế độ xem: theo Album địa điểm hoặc Tất cả ảnh, và album đang mở
   const [viewMode, setViewMode] = useState<'albums' | 'all'>('albums');
@@ -151,18 +144,23 @@ export const AlbumSection: React.FC = () => {
   const [manualAlbumName, setManualAlbumName] = useState<string>('');
   const [previewItems, setPreviewItems] = useState<PreviewUploadItem[]>([]);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [isUploadingToBlob, setIsUploadingToBlob] = useState<boolean>(false);
+  const [uploadProgressText, setUploadProgressText] = useState<string | null>(null);
   const [uploadMessage, setUploadMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Modal đổi tên Album
   const [albumToRename, setAlbumToRename] = useState<LocationAlbum | null>(null);
   const [renameAlbumInput, setRenameAlbumInput] = useState<string>('');
+  const [isRenamingAlbum, setIsRenamingAlbum] = useState<boolean>(false);
 
   // Modal chuyển ảnh sang Album khác
   const [photoToMove, setPhotoToMove] = useState<AlbumPhoto | null>(null);
   const [moveTargetAlbumInput, setMoveTargetAlbumInput] = useState<string>('');
+  const [isMovingPhoto, setIsMovingPhoto] = useState<boolean>(false);
 
-  // Modal xác nhận xóa ảnh (thay thế window.confirm để không bao giờ bị chặn trong iframe)
+  // Modal xác nhận xóa ảnh
   const [photoToDelete, setPhotoToDelete] = useState<AlbumPhoto | null>(null);
+  const [isDeletingPhoto, setIsDeletingPhoto] = useState<boolean>(false);
   const [isClearingAll, setIsClearingAll] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -173,6 +171,36 @@ export const AlbumSection: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const directDropzoneInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Đọc danh sách ảnh từ Vercel Blob khi mở web
+  const fetchPhotosFromBlob = useCallback(async () => {
+    setIsLoadingPhotos(true);
+    setLoadError(null);
+    try {
+      const res = await fetch('/api/photos', { cache: 'no-store' });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Không thể tải danh sách ảnh.');
+      }
+      const data = (await res.json()) as {
+        photos?: AlbumPhoto[];
+        albumCovers?: Record<string, string>;
+        blobConfigured?: boolean;
+      };
+      setPhotos(Array.isArray(data.photos) ? data.photos : []);
+      setAlbumCovers(data.albumCovers && typeof data.albumCovers === 'object' ? data.albumCovers : {});
+      setBlobConfigured(data.blobConfigured !== false);
+    } catch (err) {
+      console.error('Lỗi đọc danh sách ảnh từ Blob:', err);
+      setLoadError(err instanceof Error ? err.message : 'Không thể kết nối tới thư viện ảnh.');
+    } finally {
+      setIsLoadingPhotos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPhotosFromBlob();
+  }, [fetchPhotosFromBlob]);
+
   // Tự động ẩn toast sau 3.5 giây
   useEffect(() => {
     if (!toastMessage) return;
@@ -182,30 +210,20 @@ export const AlbumSection: React.FC = () => {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  // Lưu ảnh vào localStorage an toàn
-  const saveCustomPhotos = (updatedPhotos: AlbumPhoto[]) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedPhotos));
-    } catch (e) {
-      console.error('Lưu vào localStorage thất bại (dung lượng có thể đã đầy):', e);
-      setToastMessage('Bộ nhớ trình duyệt đã đầy. Vui lòng xóa bớt ảnh cũ.');
-    }
-  };
+  // Giải phóng objectURL khi unmount
+  useEffect(() => {
+    return () => {
+      previewItems.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const saveAlbumCovers = (updatedCovers: Record<string, string>) => {
-    try {
-      localStorage.setItem(STORAGE_COVERS_KEY, JSON.stringify(updatedCovers));
-    } catch (e) {
-      console.error('Lưu ảnh bìa album thất bại:', e);
-    }
-  };
-
-  // Tổng hợp danh sách Album từ ảnh hiện có (gom nhóm chuẩn hóa không phân biệt hoa thường, dấu, đ/d, cách/-/_)
+  // Tổng hợp danh sách Album từ ảnh hiện có
   const albums = useMemo<LocationAlbum[]>(() => {
     const groups = new Map<string, { name: string; photos: AlbumPhoto[] }>();
 
     for (const photo of photos) {
-      const rawAlbum = photo.albumName || getDefaultAlbumNameForLegacyPhoto(photo);
+      const rawAlbum = photo.albumName || getDefaultAlbumNameForPhoto(photo);
       const key = normalizeAlbumKey(rawAlbum) || 'khoanh khac';
       const existingGroup = groups.get(key);
 
@@ -216,7 +234,6 @@ export const AlbumSection: React.FC = () => {
           photos: [photo]
         });
       } else {
-        // Nếu tên nhóm cũ chưa có dấu mà tên ảnh mới có dấu -> ưu tiên tiếng Việt có dấu
         if (!hasVietnameseDiacritics(existingGroup.name) && hasVietnameseDiacritics(rawAlbum)) {
           existingGroup.name = rawAlbum.trim();
         }
@@ -226,9 +243,9 @@ export const AlbumSection: React.FC = () => {
 
     const result: LocationAlbum[] = [];
     groups.forEach((group, key) => {
-      const preferredCoverId = albumCovers[key];
+      const preferredCoverUrl = albumCovers[key];
       const coverPhoto =
-        (preferredCoverId ? group.photos.find((p) => p.id === preferredCoverId) : undefined) ||
+        (preferredCoverUrl ? group.photos.find((p) => p.imageUrl === preferredCoverUrl) : undefined) ||
         group.photos[0];
 
       result.push({
@@ -249,7 +266,6 @@ export const AlbumSection: React.FC = () => {
     [albums]
   );
 
-  // Đảm bảo selectedAlbumKey luôn hợp lệ nếu album vừa bị xóa hết ảnh
   useEffect(() => {
     if (selectedAlbumKey && !albums.some((a) => a.key === selectedAlbumKey)) {
       setSelectedAlbumKey(null);
@@ -261,9 +277,18 @@ export const AlbumSection: React.FC = () => {
     [albums, selectedAlbumKey]
   );
 
-  // Nén ảnh bằng Canvas trước khi lưu vào localStorage để tránh lỗi QuotaExceeded
-  const compressImage = (file: File): Promise<string> => {
+  // Nén ảnh bằng Canvas trên trình duyệt trước khi tải lên Vercel Blob
+  const compressImageToFile = (file: File): Promise<{ compressedFile: File; previewUrl: string }> => {
     return new Promise((resolve, reject) => {
+      // Giữ nguyên GIF động để tránh mất chuyển động
+      if (file.type === 'image/gif') {
+        resolve({
+          compressedFile: file,
+          previewUrl: URL.createObjectURL(file)
+        });
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
@@ -287,12 +312,39 @@ export const AlbumSection: React.FC = () => {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           if (!ctx) {
-            resolve(e.target?.result as string);
+            resolve({
+              compressedFile: file,
+              previewUrl: URL.createObjectURL(file)
+            });
             return;
           }
+
           ctx.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-          resolve(dataUrl);
+          const outputMime = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+          const outputExt = outputMime === 'image/webp' ? 'webp' : 'jpg';
+
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve({
+                  compressedFile: file,
+                  previewUrl: URL.createObjectURL(file)
+                });
+                return;
+              }
+              const baseName = file.name.replace(/\.[^/.]+$/, '');
+              const compressedFile = new File([blob], `${baseName}.${outputExt}`, {
+                type: outputMime,
+                lastModified: Date.now()
+              });
+              resolve({
+                compressedFile,
+                previewUrl: URL.createObjectURL(blob)
+              });
+            },
+            outputMime,
+            0.86
+          );
         };
         img.onerror = reject;
         img.src = e.target?.result as string;
@@ -303,16 +355,24 @@ export const AlbumSection: React.FC = () => {
   };
 
   const resetUploadModalState = () => {
+    previewItems.forEach((item) => URL.revokeObjectURL(item.previewUrl));
     setIsUploadModalOpen(false);
     setPreviewItems([]);
     setUploadTitle('');
     setUploadCaption('');
     setUploadMessage(null);
+    setUploadProgressText(null);
     setUploadAlbumMode('auto');
     setManualAlbumName('');
   };
 
   const openUploadModal = () => {
+    if (!isAdminAuthenticated) {
+      setPendingAction({ type: 'upload' });
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
     setUploadAlbumMode('auto');
     setManualAlbumName(currentAlbum?.name || '');
     setUploadMessage(null);
@@ -320,7 +380,7 @@ export const AlbumSection: React.FC = () => {
   };
 
   const buildPreviewItemsFromFiles = async (
-    files: FileList,
+    files: File[],
     existingItems: PreviewUploadItem[]
   ): Promise<PreviewUploadItem[]> => {
     const runningMeta: AlbumSummaryMeta[] = [
@@ -332,7 +392,8 @@ export const AlbumSection: React.FC = () => {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       if (!file.type.startsWith('image/')) continue;
-      const compressed = await compressImage(file);
+
+      const { compressedFile, previewUrl } = await compressImageToFile(file);
       const parsed = parseUploadFilename(file.name, runningMeta);
 
       const metaIdx = runningMeta.findIndex((m) => m.key === parsed.albumKey);
@@ -344,7 +405,8 @@ export const AlbumSection: React.FC = () => {
 
       newItems.push({
         id: `preview-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 7)}`,
-        dataUrl: compressed,
+        previewUrl,
+        compressedFile,
         fileName: file.name,
         title: parsed.cleanTitle,
         albumKey: parsed.albumKey,
@@ -357,8 +419,9 @@ export const AlbumSection: React.FC = () => {
 
   // Xử lý chọn tệp từ modal tải ảnh
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
 
     setIsProcessing(true);
     setUploadMessage(null);
@@ -371,28 +434,26 @@ export const AlbumSection: React.FC = () => {
         if (merged.length === 1 && !uploadTitle) {
           setUploadTitle(merged[0].title);
         } else if (merged.length > 1 && prev.length <= 1) {
-          // Khi chuyển sang nhiều ảnh, để trống tiêu đề chung để mỗi ảnh giữ tên theo file
           setUploadTitle('');
         }
         return merged;
       });
     } catch (err) {
-      console.error('Lỗi đọc ảnh:', err);
-      setUploadMessage({ type: 'error', text: 'Có lỗi xảy ra khi xử lý ảnh. Vui lòng thử lại.' });
+      console.error('Lỗi đọc và nén ảnh:', err);
+      setUploadMessage({ type: 'error', text: 'Có lỗi xảy ra khi nén ảnh. Vui lòng thử lại.' });
     } finally {
       setIsProcessing(false);
       e.target.value = '';
     }
   };
 
-  // Xử lý kéo thả hoặc chọn trực tiếp từ giao diện trang khi album đang trống
-  const handleDirectDropFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  // Xử lý kéo thả hoặc chọn trực tiếp từ trang khi album trống
+  const processDirectDropFiles = async (files: File[]) => {
+    if (files.length === 0) return;
 
     setIsProcessing(true);
     try {
       const newItems = await buildPreviewItemsFromFiles(files, []);
-
       if (newItems.length > 0) {
         const reconciled = reconcilePreviewBatch(newItems, albumMetaList);
         setPreviewItems(reconciled);
@@ -405,6 +466,20 @@ export const AlbumSection: React.FC = () => {
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const handleDirectDropFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+
+    if (!isAdminAuthenticated) {
+      setPendingAction({ type: 'drop', files });
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    await processDirectDropFiles(files);
   };
 
   // Thống kê nhóm album dự kiến trong modal upload
@@ -427,8 +502,94 @@ export const AlbumSection: React.FC = () => {
     return Array.from(map.values());
   }, [previewItems, uploadAlbumMode, manualAlbumName, albumMetaList]);
 
-  // Xác nhận lưu ảnh vào Album
-  const handleConfirmUpload = () => {
+  const handleUnauthorizedResponse = (actionAfterLogin: PendingAdminAction = null) => {
+    setAdminToken(null);
+    setPendingAction(actionAfterLogin);
+    setAuthError('Phiên quản trị đã hết hạn hoặc không hợp lệ. Vui lòng nhập lại mật khẩu.');
+    setIsAuthModalOpen(true);
+  };
+
+  // Đăng nhập quản trị (kiểm tra mật khẩu ADMIN_PASSWORD ở server)
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pwd = adminPasswordInput;
+    if (!pwd) {
+      setAuthError('Vui lòng nhập mật khẩu quản trị.');
+      return;
+    }
+
+    setIsAuthenticating(true);
+    setAuthError(null);
+
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwd })
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.token) {
+        setAuthError(data.error || 'Mật khẩu quản trị không đúng.');
+        return;
+      }
+
+      setAdminToken(data.token);
+      setAdminPasswordInput('');
+      setIsAuthModalOpen(false);
+      setToastMessage('Đã mở khóa quyền quản trị Album.');
+
+      const nextAction = pendingAction;
+      setPendingAction(null);
+
+      if (nextAction) {
+        if (nextAction.type === 'upload') {
+          setUploadAlbumMode('auto');
+          setManualAlbumName(currentAlbum?.name || '');
+          setUploadMessage(null);
+          setIsUploadModalOpen(true);
+        } else if (nextAction.type === 'drop') {
+          await processDirectDropFiles(nextAction.files);
+        } else if (nextAction.type === 'rename') {
+          setAlbumToRename(nextAction.album);
+          setRenameAlbumInput(nextAction.album.name);
+        } else if (nextAction.type === 'move') {
+          setPhotoToMove(nextAction.photo);
+          setMoveTargetAlbumInput('');
+        } else if (nextAction.type === 'delete') {
+          setPhotoToDelete(nextAction.photo);
+        } else if (nextAction.type === 'clear-all') {
+          setIsClearingAll(true);
+        }
+      }
+    } catch {
+      setAuthError('Không thể kết nối máy chủ để xác thực mật khẩu.');
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    setAdminToken(null);
+    setIsUploadModalOpen(false);
+    setAlbumToRename(null);
+    setPhotoToMove(null);
+    setPhotoToDelete(null);
+    setIsClearingAll(false);
+    setToastMessage('Đã khóa lại chế độ chỉ xem.');
+  };
+
+  // Xác nhận tải ảnh nén lên Vercel Blob bằng handleUpload
+  const handleConfirmUpload = async () => {
+    if (!adminToken) {
+      handleUnauthorizedResponse({ type: 'upload' });
+      return;
+    }
+
     if (previewItems.length === 0) {
       setUploadMessage({ type: 'error', text: 'Vui lòng chọn ít nhất 1 ảnh để tải lên.' });
       return;
@@ -446,153 +607,212 @@ export const AlbumSection: React.FC = () => {
 
     const customTitleTrimmed = uploadTitle.trim();
 
-    const newItems: AlbumPhoto[] = previewItems.map((item, idx) => {
-      const targetAlbumName = manualResolved ? manualResolved.name : item.albumName;
-      const itemTitle = customTitleTrimmed
-        ? previewItems.length > 1
-          ? `${customTitleTrimmed} (${idx + 1})`
-          : customTitleTrimmed
-        : item.title || 'Khoảnh khắc mới';
+    setIsUploadingToBlob(true);
+    setUploadMessage(null);
 
-      return {
-        id: `custom-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 7)}`,
-        title: itemTitle,
-        caption: uploadCaption.trim() || undefined,
-        category: uploadCategory,
-        albumName: targetAlbumName,
-        date: uploadDate.trim() || 'Mới tải lên',
-        imageUrl: item.dataUrl,
-        isCustomUpload: true
-      };
-    });
+    try {
+      const uploadedAlbumKeys = new Set<string>();
+      let firstAlbumName = '';
 
-    // Nếu ảnh mới có tên tiếng Việt có dấu cho album đã tồn tại chưa có dấu -> nâng cấp tên album cho ảnh cũ
-    const upgradedNamesByKey = new Map<string, string>();
-    for (const item of newItems) {
-      const albumName = item.albumName || 'Khoảnh Khắc';
-      const key = normalizeAlbumKey(albumName);
-      if (hasVietnameseDiacritics(albumName)) {
-        upgradedNamesByKey.set(key, albumName);
+      for (let idx = 0; idx < previewItems.length; idx++) {
+        const item = previewItems[idx];
+        setUploadProgressText(`Đang tải ảnh ${idx + 1}/${previewItems.length}...`);
+
+        const targetAlbumName = manualResolved ? manualResolved.name : item.albumName;
+        const targetAlbumSlug = toAlbumSlug(targetAlbumName);
+        const compressedExt = item.compressedFile.name.split('.').pop() || 'jpg';
+        const safeFilename = sanitizeUploadFilename(item.fileName, compressedExt);
+        const blobPathname = `albums/${targetAlbumSlug}/${safeFilename}`;
+
+        const itemTitle = customTitleTrimmed
+          ? previewItems.length > 1
+            ? `${customTitleTrimmed} (${idx + 1})`
+            : customTitleTrimmed
+          : item.title || 'Khoảnh khắc mới';
+
+        const metadataPayload = {
+          title: itemTitle,
+          caption: uploadCaption.trim() || undefined,
+          category: uploadCategory,
+          date: uploadDate.trim() || 'Mới tải lên',
+          albumName: targetAlbumName
+        };
+
+        const blobResult = await upload(blobPathname, item.compressedFile, {
+          access: 'public',
+          handleUploadUrl: '/api/upload',
+          clientPayload: JSON.stringify(metadataPayload),
+          headers: {
+            Authorization: `Bearer ${adminToken}`
+          }
+        });
+
+        // Đồng bộ metadata ngay lập tức qua /api/photos để đảm bảo tên album có dấu hiển thị tức thì
+        const metaRes = await fetch('/api/photos', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`
+          },
+          body: JSON.stringify({
+            pathname: blobResult.pathname,
+            url: blobResult.url,
+            ...metadataPayload
+          })
+        });
+
+        if (metaRes.status === 401) {
+          handleUnauthorizedResponse({ type: 'upload' });
+          return;
+        }
+
+        uploadedAlbumKeys.add(normalizeAlbumKey(targetAlbumName));
+        if (!firstAlbumName) firstAlbumName = targetAlbumName;
       }
-    }
 
-    const updatedExisting = photos.map((p) => {
-      const pKey = normalizeAlbumKey(p.albumName || getDefaultAlbumNameForLegacyPhoto(p));
-      const betterName = upgradedNamesByKey.get(pKey);
-      if (betterName && p.albumName !== betterName) {
-        return { ...p, albumName: betterName };
+      await fetchPhotosFromBlob();
+
+      const uniqueUploadedKeys = Array.from(uploadedAlbumKeys);
+      if (
+        selectedAlbumKey &&
+        (uniqueUploadedKeys.length !== 1 || uniqueUploadedKeys[0] !== selectedAlbumKey)
+      ) {
+        setSelectedAlbumKey(null);
+        setViewMode('albums');
       }
-      return p;
-    });
 
-    const updated = [...newItems, ...updatedExisting];
-    setPhotos(updated);
-    saveCustomPhotos(updated);
+      previewItems.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      setPreviewItems([]);
+      setUploadTitle('');
+      setUploadCaption('');
+      setUploadCategory('Khoảnh khắc');
+      setUploadAlbumMode('auto');
+      setManualAlbumName('');
+      setUploadProgressText(null);
 
-    // Chuyển về danh sách Album để thấy ngay các album vừa gom theo địa điểm (trừ khi tất cả cùng thuộc album đang mở)
-    const uniqueUploadedKeys = Array.from(
-      new Set(newItems.map((i) => normalizeAlbumKey(i.albumName || '')))
-    );
-    if (selectedAlbumKey && (uniqueUploadedKeys.length !== 1 || uniqueUploadedKeys[0] !== selectedAlbumKey)) {
-      setSelectedAlbumKey(null);
-      setViewMode('albums');
+      setUploadMessage({
+        type: 'success',
+        text: `Đã tải lên thành công ${previewItems.length} ảnh vào ${uniqueUploadedKeys.length} album!`
+      });
+      setToastMessage(
+        uniqueUploadedKeys.length > 1
+          ? `Đã tải ${previewItems.length} ảnh và gom thành ${uniqueUploadedKeys.length} album theo địa điểm!`
+          : `Đã tải ${previewItems.length} ảnh vào album "${firstAlbumName}"!`
+      );
+
+      setTimeout(() => {
+        setIsUploadModalOpen(false);
+        setUploadMessage(null);
+      }, 650);
+    } catch (err) {
+      console.error('Lỗi tải ảnh lên Vercel Blob:', err);
+      const msg = err instanceof Error ? err.message : 'Tải ảnh lên thất bại.';
+      if (msg.toLowerCase().includes('401') || msg.toLowerCase().includes('mật khẩu')) {
+        handleUnauthorizedResponse({ type: 'upload' });
+        return;
+      }
+      setUploadMessage({ type: 'error', text: msg });
+    } finally {
+      setIsUploadingToBlob(false);
+      setUploadProgressText(null);
     }
-
-    const albumCountCreated = uniqueUploadedKeys.length;
-    setPreviewItems([]);
-    setUploadTitle('');
-    setUploadCaption('');
-    setUploadCategory('Khoảnh khắc');
-    setUploadAlbumMode('auto');
-    setManualAlbumName('');
-    setUploadMessage({
-      type: 'success',
-      text: `Đã lưu ${newItems.length} ảnh vào ${albumCountCreated} album!`
-    });
-    setToastMessage(
-      albumCountCreated > 1
-        ? `Đã thêm ${newItems.length} ảnh và gom thành ${albumCountCreated} album theo địa điểm!`
-        : `Đã thêm ${newItems.length} ảnh vào album "${newItems[0].albumName}"!`
-    );
-
-    setTimeout(() => {
-      setIsUploadModalOpen(false);
-      setUploadMessage(null);
-    }, 650);
   };
 
   // Mở modal đổi tên Album
   const promptRenameAlbum = (album: LocationAlbum, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (!isAdminAuthenticated) {
+      setPendingAction({ type: 'rename', album });
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
     setAlbumToRename(album);
     setRenameAlbumInput(album.name);
   };
 
-  // Thực thi đổi tên Album
-  const confirmRenameAlbum = (e?: React.FormEvent) => {
+  // Thực thi đổi tên Album qua Vercel Function
+  const confirmRenameAlbum = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!albumToRename) return;
+    if (!albumToRename || !adminToken) return;
 
     const trimmed = renameAlbumInput.trim();
     if (!trimmed) return;
 
-    const oldKey = albumToRename.key;
-    const newKey = normalizeAlbumKey(trimmed);
-    if (!newKey) return;
+    setIsRenamingAlbum(true);
+    try {
+      const res = await fetch('/api/albums', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({
+          action: 'rename',
+          albumKey: albumToRename.key,
+          newName: trimmed
+        })
+      });
 
-    const existingTarget = albums.find((a) => a.key === newKey && a.key !== oldKey);
-    const finalName = existingTarget ? existingTarget.name : trimmed;
-
-    const updatedPhotos = photos.map((photo) => {
-      const pKey = normalizeAlbumKey(photo.albumName || getDefaultAlbumNameForLegacyPhoto(photo));
-      if (pKey === oldKey) {
-        return { ...photo, albumName: finalName };
+      if (res.status === 401) {
+        setAlbumToRename(null);
+        handleUnauthorizedResponse({ type: 'rename', album: albumToRename });
+        return;
       }
-      return photo;
-    });
 
-    setPhotos(updatedPhotos);
-    saveCustomPhotos(updatedPhotos);
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        newKey?: string;
+        newName?: string;
+        mergedIntoExisting?: boolean;
+      };
 
-    // Cập nhật ảnh bìa nếu đổi sang key mới
-    if (oldKey !== newKey && albumCovers[oldKey]) {
-      const updatedCovers = { ...albumCovers };
-      const oldCoverId = updatedCovers[oldKey];
-      delete updatedCovers[oldKey];
-      if (!existingTarget && oldCoverId) {
-        updatedCovers[newKey] = oldCoverId;
+      if (!res.ok) {
+        setToastMessage(data.error || 'Đổi tên album thất bại.');
+        return;
       }
-      setAlbumCovers(updatedCovers);
-      saveAlbumCovers(updatedCovers);
-    }
 
-    if (selectedAlbumKey === oldKey) {
-      setSelectedAlbumKey(newKey);
-    }
+      await fetchPhotosFromBlob();
 
-    setAlbumToRename(null);
-    setRenameAlbumInput('');
-    setToastMessage(
-      existingTarget
-        ? `Đã gộp album "${albumToRename.name}" vào album "${finalName}".`
-        : `Đã đổi tên album thành "${finalName}".`
-    );
+      if (selectedAlbumKey === albumToRename.key && data.newKey) {
+        setSelectedAlbumKey(data.newKey);
+      }
+
+      const oldName = albumToRename.name;
+      setAlbumToRename(null);
+      setRenameAlbumInput('');
+      setToastMessage(
+        data.mergedIntoExisting
+          ? `Đã gộp album "${oldName}" vào album "${data.newName}".`
+          : `Đã đổi tên album thành "${data.newName}".`
+      );
+    } catch {
+      setToastMessage('Không thể kết nối máy chủ để đổi tên album.');
+    } finally {
+      setIsRenamingAlbum(false);
+    }
   };
 
   // Mở modal chuyển ảnh sang Album khác
   const promptMovePhoto = (photo: AlbumPhoto, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (!isAdminAuthenticated) {
+      setPendingAction({ type: 'move', photo });
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
     setPhotoToMove(photo);
     setMoveTargetAlbumInput('');
   };
 
-  // Thực thi chuyển ảnh sang Album khác
-  const confirmMovePhoto = (targetRawName: string) => {
-    if (!photoToMove) return;
+  // Thực thi chuyển ảnh sang Album khác qua Vercel Function
+  const confirmMovePhoto = async (targetRawName: string) => {
+    if (!photoToMove || !adminToken) return;
     const trimmed = targetRawName.trim();
     if (!trimmed) return;
 
-    const oldAlbumName = photoToMove.albumName || getDefaultAlbumNameForLegacyPhoto(photoToMove);
+    const oldAlbumName = photoToMove.albumName || getDefaultAlbumNameForPhoto(photoToMove);
     const oldKey = normalizeAlbumKey(oldAlbumName);
     const resolvedTarget = resolveAlbumDisplayName(trimmed, albumMetaList);
 
@@ -602,99 +822,202 @@ export const AlbumSection: React.FC = () => {
       return;
     }
 
-    const updatedPhotos = photos.map((p) =>
-      p.id === photoToMove.id ? { ...p, albumName: resolvedTarget.name } : p
-    );
-    setPhotos(updatedPhotos);
-    saveCustomPhotos(updatedPhotos);
+    setIsMovingPhoto(true);
+    try {
+      const res = await fetch('/api/photos', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({
+          pathname: photoToMove.pathname || photoToMove.id,
+          targetAlbumName: resolvedTarget.name
+        })
+      });
 
-    // Nếu ảnh vừa chuyển là ảnh bìa được chọn của album cũ -> xóa cấu hình ảnh bìa cũ để tự fallback
-    if (albumCovers[oldKey] === photoToMove.id) {
-      const nextCovers = { ...albumCovers };
-      delete nextCovers[oldKey];
-      setAlbumCovers(nextCovers);
-      saveAlbumCovers(nextCovers);
+      if (res.status === 401) {
+        setPhotoToMove(null);
+        handleUnauthorizedResponse({ type: 'move', photo: photoToMove });
+        return;
+      }
+
+      const data = (await res.json().catch(() => ({}))) as { error?: string; albumName?: string };
+      if (!res.ok) {
+        setToastMessage(data.error || 'Chuyển ảnh sang album khác thất bại.');
+        return;
+      }
+
+      await fetchPhotosFromBlob();
+
+      if (lightboxIndex !== null && selectedAlbumKey === oldKey) {
+        setLightboxIndex(null);
+      }
+
+      const movedTitle = photoToMove.title;
+      setPhotoToMove(null);
+      setMoveTargetAlbumInput('');
+      setToastMessage(`Đã chuyển "${movedTitle}" sang album "${data.albumName || resolvedTarget.name}".`);
+    } catch {
+      setToastMessage('Không thể kết nối máy chủ để chuyển ảnh.');
+    } finally {
+      setIsMovingPhoto(false);
     }
-
-    // Nếu đang mở Lightbox trong album cũ, đóng Lightbox để tránh lệch index khi ảnh rời khỏi danh sách đang xem
-    if (lightboxIndex !== null && selectedAlbumKey === oldKey) {
-      setLightboxIndex(null);
-    }
-
-    const movedTitle = photoToMove.title;
-    setPhotoToMove(null);
-    setMoveTargetAlbumInput('');
-    setToastMessage(`Đã chuyển "${movedTitle}" sang album "${resolvedTarget.name}".`);
   };
 
   // Đặt ảnh làm ảnh bìa của Album
-  const handleSetAlbumCover = (photo: AlbumPhoto, e?: React.MouseEvent) => {
+  const handleSetAlbumCover = async (photo: AlbumPhoto, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const albumName = photo.albumName || getDefaultAlbumNameForLegacyPhoto(photo);
+    if (!adminToken) {
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    const albumName = photo.albumName || getDefaultAlbumNameForPhoto(photo);
     const key = normalizeAlbumKey(albumName);
-    const updatedCovers = { ...albumCovers, [key]: photo.id };
-    setAlbumCovers(updatedCovers);
-    saveAlbumCovers(updatedCovers);
-    setToastMessage(`Đã đặt "${photo.title}" làm ảnh bìa album "${albumName}".`);
+
+    try {
+      const res = await fetch('/api/albums', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({
+          action: 'set-cover',
+          albumKey: key,
+          coverPathname: photo.pathname || photo.id
+        })
+      });
+
+      if (res.status === 401) {
+        handleUnauthorizedResponse(null);
+        return;
+      }
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setToastMessage(data.error || 'Không thể đặt ảnh bìa.');
+        return;
+      }
+
+      setAlbumCovers((prev) => ({ ...prev, [key]: photo.imageUrl }));
+      setToastMessage(`Đã đặt "${photo.title}" làm ảnh bìa album "${albumName}".`);
+    } catch {
+      setToastMessage('Không thể cập nhật ảnh bìa.');
+    }
   };
 
   // Mở hộp thoại xác nhận xóa 1 ảnh
   const promptDeletePhoto = (photo: AlbumPhoto, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (!isAdminAuthenticated) {
+      setPendingAction({ type: 'delete', photo });
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
     setPhotoToDelete(photo);
   };
 
   // Thực thi xóa ảnh sau khi người dùng xác nhận
-  const confirmDeletePhoto = () => {
-    if (!photoToDelete) return;
+  const confirmDeletePhoto = async () => {
+    if (!photoToDelete || !adminToken) return;
     const deletedTitle = photoToDelete.title;
-    const targetId = photoToDelete.id;
-    const oldKey = normalizeAlbumKey(
-      photoToDelete.albumName || getDefaultAlbumNameForLegacyPhoto(photoToDelete)
-    );
+    const targetPathname = photoToDelete.pathname || photoToDelete.id;
 
-    const updated = photos.filter((p) => p.id !== targetId);
-    setPhotos(updated);
-    saveCustomPhotos(updated);
+    setIsDeletingPhoto(true);
+    try {
+      const res = await fetch('/api/photos', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ pathname: targetPathname })
+      });
 
-    if (albumCovers[oldKey] === targetId) {
-      const nextCovers = { ...albumCovers };
-      delete nextCovers[oldKey];
-      setAlbumCovers(nextCovers);
-      saveAlbumCovers(nextCovers);
+      if (res.status === 401) {
+        setPhotoToDelete(null);
+        handleUnauthorizedResponse({ type: 'delete', photo: photoToDelete });
+        return;
+      }
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setToastMessage(data.error || 'Không thể xóa ảnh.');
+        return;
+      }
+
+      await fetchPhotosFromBlob();
+      setPhotoToDelete(null);
+      if (lightboxIndex !== null) {
+        setLightboxIndex(null);
+      }
+      setToastMessage(`Đã xóa ảnh "${deletedTitle}" thành công!`);
+    } catch {
+      setToastMessage('Không thể kết nối máy chủ để xóa ảnh.');
+    } finally {
+      setIsDeletingPhoto(false);
     }
-
-    setPhotoToDelete(null);
-
-    if (lightboxIndex !== null) {
-      setLightboxIndex(null);
-    }
-
-    setToastMessage(`Đã xóa ảnh "${deletedTitle}" thành công!`);
   };
 
   // Mở hộp thoại xác nhận xóa toàn bộ ảnh
   const promptClearAllPhotos = () => {
+    if (!isAdminAuthenticated) {
+      setPendingAction({ type: 'clear-all' });
+      setAuthError(null);
+      setIsAuthModalOpen(true);
+      return;
+    }
     setIsClearingAll(true);
   };
 
   // Thực thi xóa toàn bộ ảnh
-  const confirmClearAllPhotos = () => {
-    setPhotos([]);
-    saveCustomPhotos([]);
-    setAlbumCovers({});
-    saveAlbumCovers({});
-    setSelectedAlbumKey(null);
-    setIsClearingAll(false);
-    setLightboxIndex(null);
-    setToastMessage('Đã xóa toàn bộ ảnh trong album.');
+  const confirmClearAllPhotos = async () => {
+    if (!adminToken) return;
+
+    setIsDeletingPhoto(true);
+    try {
+      const res = await fetch('/api/photos', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ clearAll: true })
+      });
+
+      if (res.status === 401) {
+        setIsClearingAll(false);
+        handleUnauthorizedResponse({ type: 'clear-all' });
+        return;
+      }
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setToastMessage(data.error || 'Không thể xóa toàn bộ ảnh.');
+        return;
+      }
+
+      await fetchPhotosFromBlob();
+      setSelectedAlbumKey(null);
+      setIsClearingAll(false);
+      setLightboxIndex(null);
+      setToastMessage('Đã xóa toàn bộ ảnh trong album.');
+    } catch {
+      setToastMessage('Không thể kết nối máy chủ để xóa ảnh.');
+    } finally {
+      setIsDeletingPhoto(false);
+    }
   };
 
   // Nguồn ảnh cơ sở cho chế độ xem ảnh (trong album cụ thể hoặc toàn bộ ảnh)
   const scopedPhotos = useMemo(() => {
     if (selectedAlbumKey) {
       return photos.filter(
-        (p) => normalizeAlbumKey(p.albumName || getDefaultAlbumNameForLegacyPhoto(p)) === selectedAlbumKey
+        (p) => normalizeAlbumKey(p.albumName || getDefaultAlbumNameForPhoto(p)) === selectedAlbumKey
       );
     }
     return photos;
@@ -731,7 +1054,7 @@ export const AlbumSection: React.FC = () => {
       if (normalizeAlbumKey(album.name).includes(q)) return true;
       return photos.some(
         (p) =>
-          normalizeAlbumKey(p.albumName || getDefaultAlbumNameForLegacyPhoto(p)) === album.key &&
+          normalizeAlbumKey(p.albumName || getDefaultAlbumNameForPhoto(p)) === album.key &&
           (normalizeAlbumKey(p.title).includes(q) ||
             (p.caption && normalizeAlbumKey(p.caption).includes(q)))
       );
@@ -758,8 +1081,7 @@ export const AlbumSection: React.FC = () => {
     if (lightboxIndex === null) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Nếu có modal xác nhận/chuyển album mở trên Lightbox thì để modal xử lý Esc trước
-      if (photoToDelete || photoToMove || albumToRename) return;
+      if (photoToDelete || photoToMove || albumToRename || isAuthModalOpen) return;
 
       if (e.key === 'Escape') setLightboxIndex(null);
       if (e.key === 'ArrowRight') {
@@ -780,16 +1102,27 @@ export const AlbumSection: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lightboxIndex, filteredPhotos.length, photoToDelete, photoToMove, albumToRename]);
+  }, [lightboxIndex, filteredPhotos.length, photoToDelete, photoToMove, albumToRename, isAuthModalOpen]);
 
   useEffect(() => {
-    if (!photoToDelete && !isClearingAll && !isUploadModalOpen && !albumToRename && !photoToMove) {
+    if (
+      !photoToDelete &&
+      !isClearingAll &&
+      !isUploadModalOpen &&
+      !albumToRename &&
+      !photoToMove &&
+      !isAuthModalOpen
+    ) {
       return;
     }
 
     const handleDialogKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (photoToDelete) {
+        if (isAuthModalOpen) {
+          setIsAuthModalOpen(false);
+          setPendingAction(null);
+          setAuthError(null);
+        } else if (photoToDelete) {
           setPhotoToDelete(null);
         } else if (photoToMove) {
           setPhotoToMove(null);
@@ -805,7 +1138,8 @@ export const AlbumSection: React.FC = () => {
 
     window.addEventListener('keydown', handleDialogKeyDown);
     return () => window.removeEventListener('keydown', handleDialogKeyDown);
-  }, [photoToDelete, photoToMove, albumToRename, isClearingAll, isUploadModalOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoToDelete, photoToMove, albumToRename, isClearingAll, isUploadModalOpen, isAuthModalOpen]);
 
   const currentLightboxPhoto = lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
   const isLightboxOpen = Boolean(currentLightboxPhoto && lightboxIndex !== null);
@@ -814,7 +1148,8 @@ export const AlbumSection: React.FC = () => {
     Boolean(photoToDelete) ||
     isClearingAll ||
     Boolean(albumToRename) ||
-    Boolean(photoToMove);
+    Boolean(photoToMove) ||
+    isAuthModalOpen;
 
   useBodyScrollLock(isLightboxOpen);
   useBodyScrollLock(isAnyDialogOpen);
@@ -853,7 +1188,7 @@ export const AlbumSection: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-label-caps text-[#c2410c] dark:text-[#fbbf24]">
-                TRANG 06 / ALBUM TẢI ẢNH LÊN
+                TRANG 06 / THƯ VIỆN ẢNH DU LỊCH
               </span>
               {albums.length > 0 && (
                 <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider bg-black text-white dark:bg-white dark:text-black rounded-[0.125rem]">
@@ -869,9 +1204,41 @@ export const AlbumSection: React.FC = () => {
             </h2>
           </div>
 
-          {/* Nút Tải ảnh lên và nút Xóa toàn bộ */}
-          <div className="flex items-center gap-3 shrink-0">
-            {photos.length > 0 && (
+          {/* Nút Quản trị, Tải ảnh lên và Xóa toàn bộ */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {!isAdminAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingAction(null);
+                  setAuthError(null);
+                  setIsAuthModalOpen(true);
+                }}
+                className="px-3.5 py-3 border border-[#e5e5e5] dark:border-[#333333] hover:border-[#f59e0b] text-[#555555] dark:text-[#cccccc] hover:text-black dark:hover:text-white rounded-[0.25rem] text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-1.5"
+                title="Mở khóa quản trị để tải lên, đổi tên, chuyển hoặc xóa ảnh"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#d97706] dark:text-[#f59e0b]" />
+                <span>Quản trị</span>
+              </button>
+            ) : (
+              <>
+                <span className="px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 rounded-[0.25rem] text-[11px] font-mono font-semibold flex items-center gap-1.5">
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>Quản trị</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleAdminLogout}
+                  className="px-3 py-3 border border-[#e5e5e5] dark:border-[#333333] text-[#666666] dark:text-[#a0a0a0] hover:text-black dark:hover:text-white rounded-[0.25rem] text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
+                  title="Khóa quyền quản trị"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+
+            {isAdminAuthenticated && photos.length > 0 && (
               <button
                 onClick={promptClearAllPhotos}
                 className="px-3.5 py-3 border border-red-300 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-[0.25rem] text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-1.5"
@@ -892,8 +1259,30 @@ export const AlbumSection: React.FC = () => {
           </div>
         </div>
 
-        {/* Khi album hoàn toàn trống: Hiển thị hộp tải ảnh lớn, trực quan ngay giữa trang */}
-        {photos.length === 0 ? (
+        {/* Trạng thái đang tải dữ liệu từ Vercel Blob */}
+        {isLoadingPhotos ? (
+          <div className="mt-12 py-20 flex flex-col items-center justify-center text-center border border-[#e5e5e5] dark:border-[#262626] rounded-[0.35rem] bg-[#fafafa] dark:bg-[#0d0d0d]">
+            <Loader2 className="w-8 h-8 animate-spin text-[#d97706] dark:text-[#f59e0b]" />
+            <p className="mt-3 text-xs font-mono text-[#666666] dark:text-[#a0a0a0]">
+              Đang tải thư viện ảnh du lịch...
+            </p>
+          </div>
+        ) : loadError ? (
+          <div className="mt-12 py-14 px-6 text-center border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20 rounded-[0.35rem]">
+            <AlertCircle className="w-10 h-10 mx-auto text-red-600 dark:text-red-400" />
+            <h3 className="mt-3 font-editorial text-xl font-bold text-black dark:text-white">
+              Không thể tải ảnh từ máy chủ
+            </h3>
+            <p className="mt-1 text-xs text-[#666666] dark:text-[#a0a0a0]">{loadError}</p>
+            <button
+              type="button"
+              onClick={fetchPhotosFromBlob}
+              className="mt-4 editorial-btn-primary px-5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer"
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : photos.length === 0 ? (
           <div className="mt-12">
             <input
               ref={directDropzoneInputRef}
@@ -937,7 +1326,7 @@ export const AlbumSection: React.FC = () => {
               </div>
 
               <span className="mt-4 text-[11px] font-mono text-[#888888]">
-                Hỗ trợ JPG, PNG, WEBP, GIF · Ví dụ: &ldquo;Hà Giang 1.jpg&rdquo;, &ldquo;ha-giang_3.png&rdquo; &rarr; Album &ldquo;Hà Giang&rdquo;
+                Hỗ trợ JPG, PNG, WEBP, GIF · Ví dụ: &ldquo;Hà Giang 1.jpg&rdquo;, &ldquo;ha-giang_2.png&rdquo; &rarr; Album &ldquo;Hà Giang&rdquo;
               </span>
             </div>
           </div>
@@ -968,15 +1357,17 @@ export const AlbumSection: React.FC = () => {
                     <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase bg-[#f59e0b] text-black rounded-[0.125rem]">
                       {currentAlbum.photoCount} ẢNH
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => promptRenameAlbum(currentAlbum, e)}
-                      className="px-2.5 py-1 text-[11px] font-semibold border border-[#e5e5e5] dark:border-[#333333] hover:border-[#f59e0b] text-[#555555] dark:text-[#cccccc] hover:text-black dark:hover:text-white rounded-[0.25rem] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      title="Đổi tên album"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>Đổi tên</span>
-                    </button>
+                    {isAdminAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={(e) => promptRenameAlbum(currentAlbum, e)}
+                        className="px-2.5 py-1 text-[11px] font-semibold border border-[#e5e5e5] dark:border-[#333333] hover:border-[#f59e0b] text-[#555555] dark:text-[#cccccc] hover:text-black dark:hover:text-white rounded-[0.25rem] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        title="Đổi tên album"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Đổi tên</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -996,9 +1387,13 @@ export const AlbumSection: React.FC = () => {
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                     <span>Album theo địa điểm</span>
-                    <span className={`text-[10px] font-mono px-1.5 rounded-full ${
-                      viewMode === 'albums' ? 'bg-black/15 text-black font-bold' : 'bg-[#f2f2f2] dark:bg-[#1a1a1a]'
-                    }`}>
+                    <span
+                      className={`text-[10px] font-mono px-1.5 rounded-full ${
+                        viewMode === 'albums'
+                          ? 'bg-black/15 text-black font-bold'
+                          : 'bg-[#f2f2f2] dark:bg-[#1a1a1a]'
+                      }`}
+                    >
                       {albums.length}
                     </span>
                   </button>
@@ -1017,9 +1412,13 @@ export const AlbumSection: React.FC = () => {
                   >
                     <Layers className="w-3.5 h-3.5" />
                     <span>Tất cả ảnh</span>
-                    <span className={`text-[10px] font-mono px-1.5 rounded-full ${
-                      viewMode === 'all' ? 'bg-black/15 text-black font-bold' : 'bg-[#f2f2f2] dark:bg-[#1a1a1a]'
-                    }`}>
+                    <span
+                      className={`text-[10px] font-mono px-1.5 rounded-full ${
+                        viewMode === 'all'
+                          ? 'bg-black/15 text-black font-bold'
+                          : 'bg-[#f2f2f2] dark:bg-[#1a1a1a]'
+                      }`}
+                    >
                       {photos.length}
                     </span>
                   </button>
@@ -1078,7 +1477,6 @@ export const AlbumSection: React.FC = () => {
                           loading="lazy"
                         />
 
-                        {/* Lớp phủ chuyển sắc nhẹ phía dưới để chữ/badge rõ ràng */}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent pointer-events-none" />
 
                         {/* Số lượng ảnh */}
@@ -1088,18 +1486,19 @@ export const AlbumSection: React.FC = () => {
                           </span>
                         </div>
 
-                        {/* Nút Đổi tên nhanh trên góc bìa */}
-                        <button
-                          type="button"
-                          onClick={(e) => promptRenameAlbum(album, e)}
-                          title="Đổi tên album"
-                          className="absolute top-2.5 right-2.5 px-2.5 py-1.5 bg-black/75 hover:bg-[#f59e0b] text-white hover:text-black rounded-[0.2rem] transition-all shadow-md z-20 cursor-pointer backdrop-blur-sm flex items-center gap-1 text-[11px] font-semibold"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          <span>Đổi tên</span>
-                        </button>
+                        {/* Nút Đổi tên nhanh trên góc bìa khi đã đăng nhập quản trị */}
+                        {isAdminAuthenticated && (
+                          <button
+                            type="button"
+                            onClick={(e) => promptRenameAlbum(album, e)}
+                            title="Đổi tên album"
+                            className="absolute top-2.5 right-2.5 px-2.5 py-1.5 bg-black/75 hover:bg-[#f59e0b] text-white hover:text-black rounded-[0.2rem] transition-all shadow-md z-20 cursor-pointer backdrop-blur-sm flex items-center gap-1 text-[11px] font-semibold"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Đổi tên</span>
+                          </button>
+                        )}
 
-                        {/* Nhãn địa điểm nổi trên chân ảnh bìa */}
                         <div className="absolute bottom-3 left-3 right-3 z-10 pointer-events-none flex items-end justify-between gap-2">
                           <span className="inline-flex items-center gap-1 text-xs font-mono text-white/90">
                             <MapPin className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
@@ -1120,14 +1519,18 @@ export const AlbumSection: React.FC = () => {
                         </div>
 
                         <div className="mt-3 pt-2.5 border-t border-[#f2f2f2] dark:border-[#1a1a1a] flex items-center justify-between text-[11px] font-mono">
-                          <button
-                            type="button"
-                            onClick={(e) => promptRenameAlbum(album, e)}
-                            className="text-[#555555] dark:text-[#a3a3a3] hover:text-black dark:hover:text-white font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#f5f5f5] dark:hover:bg-[#1f1f1f] transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            <span>Đổi tên album</span>
-                          </button>
+                          {isAdminAuthenticated ? (
+                            <button
+                              type="button"
+                              onClick={(e) => promptRenameAlbum(album, e)}
+                              className="text-[#555555] dark:text-[#a3a3a3] hover:text-black dark:hover:text-white font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#f5f5f5] dark:hover:bg-[#1f1f1f] transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Đổi tên album</span>
+                            </button>
+                          ) : (
+                            <span className="text-[#808080]">Album du lịch</span>
+                          )}
 
                           <span className="text-[10px] uppercase tracking-wider text-[#c2410c] dark:text-[#fbbf24] font-semibold">
                             Mở album &rarr;
@@ -1195,8 +1598,7 @@ export const AlbumSection: React.FC = () => {
                 ) : (
                   <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                     {filteredPhotos.map((photo, index) => {
-                      const photoAlbumName = photo.albumName || getDefaultAlbumNameForLegacyPhoto(photo);
-                      const photoAlbumKey = normalizeAlbumKey(photoAlbumName);
+                      const photoAlbumName = photo.albumName || getDefaultAlbumNameForPhoto(photo);
                       const isCurrentAlbumCover =
                         currentAlbum && currentAlbum.coverPhotoId === photo.id;
 
@@ -1243,14 +1645,16 @@ export const AlbumSection: React.FC = () => {
                               </span>
                             </div>
 
-                            {/* Nút xóa ảnh nổi bật trực tiếp trên góc ảnh */}
-                            <button
-                              onClick={(e) => promptDeletePhoto(photo, e)}
-                              title="Xóa ảnh này khỏi album"
-                              className="absolute top-2.5 right-2.5 p-2 bg-black/75 hover:bg-red-600 text-white rounded-full transition-all shadow-md z-20 cursor-pointer backdrop-blur-sm hover:scale-110"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {/* Nút xóa ảnh khi đã đăng nhập quản trị */}
+                            {isAdminAuthenticated && (
+                              <button
+                                onClick={(e) => promptDeletePhoto(photo, e)}
+                                title="Xóa ảnh này khỏi album"
+                                className="absolute top-2.5 right-2.5 p-2 bg-black/75 hover:bg-red-600 text-white rounded-full transition-all shadow-md z-20 cursor-pointer backdrop-blur-sm hover:scale-110"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
 
                           {/* Phần thông tin chân card */}
@@ -1272,40 +1676,45 @@ export const AlbumSection: React.FC = () => {
                                 {photo.date}
                               </span>
 
-                              {/* Các nút thao tác ở chân card */}
-                              <div className="flex items-center gap-1.5">
-                                {currentAlbum && albumCovers[photoAlbumKey] !== photo.id && currentAlbum.coverPhotoId !== photo.id && (
+                              {isAdminAuthenticated ? (
+                                <div className="flex items-center gap-1.5">
+                                  {currentAlbum && currentAlbum.coverPhotoId !== photo.id && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleSetAlbumCover(photo, e)}
+                                      className="text-[#555555] dark:text-[#a3a3a3] hover:text-[#d97706] dark:hover:text-[#fbbf24] font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#fffbeb] dark:hover:bg-[#1f1a0a] transition-colors cursor-pointer"
+                                      title="Đặt ảnh này làm ảnh bìa album"
+                                    >
+                                      <Star className="w-3 h-3" />
+                                      <span>Bìa</span>
+                                    </button>
+                                  )}
+
                                   <button
                                     type="button"
-                                    onClick={(e) => handleSetAlbumCover(photo, e)}
-                                    className="text-[#555555] dark:text-[#a3a3a3] hover:text-[#d97706] dark:hover:text-[#fbbf24] font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#fffbeb] dark:hover:bg-[#1f1a0a] transition-colors cursor-pointer"
-                                    title="Đặt ảnh này làm ảnh bìa album"
+                                    onClick={(e) => promptMovePhoto(photo, e)}
+                                    className="text-[#555555] dark:text-[#cccccc] hover:text-black dark:hover:text-white font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#f5f5f5] dark:hover:bg-[#1f1f1f] transition-colors cursor-pointer"
+                                    title="Chuyển ảnh sang album khác"
                                   >
-                                    <Star className="w-3 h-3" />
-                                    <span>Bìa</span>
+                                    <FolderInput className="w-3 h-3" />
+                                    <span>Chuyển</span>
                                   </button>
-                                )}
 
-                                <button
-                                  type="button"
-                                  onClick={(e) => promptMovePhoto(photo, e)}
-                                  className="text-[#555555] dark:text-[#cccccc] hover:text-black dark:hover:text-white font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-[#f5f5f5] dark:hover:bg-[#1f1f1f] transition-colors cursor-pointer"
-                                  title="Chuyển ảnh sang album khác"
-                                >
-                                  <FolderInput className="w-3 h-3" />
-                                  <span>Chuyển</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => promptDeletePhoto(photo, e)}
-                                  className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                                  title="Xóa ảnh này"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  <span>Xóa</span>
-                                </button>
-                              </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => promptDeletePhoto(photo, e)}
+                                    className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-semibold flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                                    title="Xóa ảnh này"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    <span>Xóa</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="text-[10px] uppercase tracking-wider text-[#c2410c] dark:text-[#fbbf24] font-semibold">
+                                  Xem &rarr;
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1321,6 +1730,117 @@ export const AlbumSection: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
+      {/* MODAL XÁC THỰC MẬT KHẨU QUẢN TRỊ (KIỂM TRA Ở SERVER) */}
+      {/* ========================================================================= */}
+      {isAuthModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsAuthModalOpen(false);
+              setPendingAction(null);
+              setAuthError(null);
+            }
+          }}
+          className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150 overscroll-contain"
+        >
+          <form
+            onSubmit={handleAdminLoginSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#333333] rounded-[0.35rem] shadow-2xl p-6 relative"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setIsAuthModalOpen(false);
+                setPendingAction(null);
+                setAuthError(null);
+              }}
+              className="absolute top-4 right-4 p-1 text-[#808080] hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-950/40 flex items-center justify-center text-[#d97706] dark:text-[#f59e0b]">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-editorial text-lg font-bold text-black dark:text-white">
+                  Xác thực Quản trị viên
+                </h4>
+                <span className="text-[11px] font-mono text-[#808080]">
+                  Nhập mật khẩu để tải lên, đổi tên, chuyển hoặc xóa ảnh
+                </span>
+              </div>
+            </div>
+
+            {!blobConfigured && (
+              <div className="mb-3 p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-[0.25rem] text-xs text-amber-900 dark:text-amber-200">
+                Lưu ý: Máy chủ chưa gắn biến <code className="font-mono">BLOB_READ_WRITE_TOKEN</code> để lưu ảnh lên Vercel Blob.
+              </div>
+            )}
+
+            {authError && (
+              <div className="mb-3 p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-[0.25rem] flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-mono font-semibold uppercase text-black dark:text-white mb-1.5">
+                Mật khẩu quản trị
+              </label>
+              <input
+                type="password"
+                autoFocus
+                autoComplete="current-password"
+                value={adminPasswordInput}
+                onChange={(e) => setAdminPasswordInput(e.target.value)}
+                placeholder="Nhập mật khẩu quản trị..."
+                className="w-full px-3.5 py-2.5 text-sm bg-[#f9f9f9] dark:bg-[#181818] border border-[#e5e5e5] dark:border-[#333333] rounded-[0.25rem] text-black dark:text-white focus:outline-none focus:border-[#ea580c] dark:focus:border-[#f59e0b] transition-colors"
+              />
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-[#f0f0f0] dark:border-[#262626]">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAuthModalOpen(false);
+                  setPendingAction(null);
+                  setAuthError(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-[#666666] dark:text-[#a0a0a0] hover:text-black dark:hover:text-white rounded-[0.25rem] transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="submit"
+                disabled={isAuthenticating || !adminPasswordInput}
+                className={`editorial-btn-primary px-5 py-2 text-xs font-semibold uppercase tracking-wider rounded-[0.25rem] cursor-pointer flex items-center gap-1.5 ${
+                  isAuthenticating || !adminPasswordInput ? 'opacity-50 pointer-events-none' : ''
+                }`}
+              >
+                {isAuthenticating ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang kiểm tra...</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>Xác nhận</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* MODAL ĐỔI TÊN ALBUM */}
       {/* ========================================================================= */}
       {albumToRename && (
@@ -1328,7 +1848,7 @@ export const AlbumSection: React.FC = () => {
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setAlbumToRename(null);
+            if (e.target === e.currentTarget && !isRenamingAlbum) setAlbumToRename(null);
           }}
           className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150 overscroll-contain"
         >
@@ -1339,6 +1859,7 @@ export const AlbumSection: React.FC = () => {
           >
             <button
               type="button"
+              disabled={isRenamingAlbum}
               onClick={() => setAlbumToRename(null)}
               className="absolute top-4 right-4 p-1 text-[#808080] hover:text-black dark:hover:text-white cursor-pointer"
             >
@@ -1384,6 +1905,7 @@ export const AlbumSection: React.FC = () => {
             <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-[#f0f0f0] dark:border-[#262626]">
               <button
                 type="button"
+                disabled={isRenamingAlbum}
                 onClick={() => setAlbumToRename(null)}
                 className="px-4 py-2 text-xs font-semibold text-[#666666] dark:text-[#a0a0a0] hover:text-black dark:hover:text-white rounded-[0.25rem] transition-colors cursor-pointer"
               >
@@ -1391,13 +1913,22 @@ export const AlbumSection: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={!renameAlbumInput.trim()}
+                disabled={!renameAlbumInput.trim() || isRenamingAlbum}
                 className={`editorial-btn-primary px-5 py-2 text-xs font-semibold uppercase tracking-wider rounded-[0.25rem] cursor-pointer flex items-center gap-1.5 ${
-                  !renameAlbumInput.trim() ? 'opacity-50 pointer-events-none' : ''
+                  !renameAlbumInput.trim() || isRenamingAlbum ? 'opacity-50 pointer-events-none' : ''
                 }`}
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Lưu tên album</span>
+                {isRenamingAlbum ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang lưu...</span>
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Lưu tên album</span>
+                  </>
+                )}
               </button>
             </div>
           </form>
@@ -1412,7 +1943,7 @@ export const AlbumSection: React.FC = () => {
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setPhotoToMove(null);
+            if (e.target === e.currentTarget && !isMovingPhoto) setPhotoToMove(null);
           }}
           className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150 overscroll-contain"
         >
@@ -1422,6 +1953,7 @@ export const AlbumSection: React.FC = () => {
           >
             <button
               type="button"
+              disabled={isMovingPhoto}
               onClick={() => setPhotoToMove(null)}
               className="absolute top-4 right-4 p-1 text-[#808080] hover:text-black dark:hover:text-white cursor-pointer"
             >
@@ -1437,12 +1969,11 @@ export const AlbumSection: React.FC = () => {
                   Chuyển sang Album khác
                 </h4>
                 <span className="text-[11px] font-mono text-[#808080]">
-                  Đang ở album: {photoToMove.albumName || getDefaultAlbumNameForLegacyPhoto(photoToMove)}
+                  Đang ở album: {photoToMove.albumName || getDefaultAlbumNameForPhoto(photoToMove)}
                 </span>
               </div>
             </div>
 
-            {/* Thumbnail ảnh đang chuyển */}
             <div className="mb-4 p-3 bg-[#f5f5f5] dark:bg-[#1c1c1c] rounded-[0.25rem] border border-[#e5e5e5] dark:border-[#2e2e2e] flex items-center gap-3">
               <img
                 src={photoToMove.imageUrl}
@@ -1459,7 +1990,6 @@ export const AlbumSection: React.FC = () => {
               </div>
             </div>
 
-            {/* Danh sách album hiện có để chọn nhanh */}
             {albums.length > 0 && (
               <div className="mb-4">
                 <span className="block text-[11px] font-mono font-semibold uppercase text-[#666666] dark:text-[#a0a0a0] mb-2">
@@ -1468,7 +1998,7 @@ export const AlbumSection: React.FC = () => {
                 <div data-lightbox-scroll="true" className="max-h-44 overflow-y-auto overscroll-contain space-y-1.5 pr-1">
                   {albums.map((album) => {
                     const currentKey = normalizeAlbumKey(
-                      photoToMove.albumName || getDefaultAlbumNameForLegacyPhoto(photoToMove)
+                      photoToMove.albumName || getDefaultAlbumNameForPhoto(photoToMove)
                     );
                     const isCurrent = album.key === currentKey;
 
@@ -1476,7 +2006,7 @@ export const AlbumSection: React.FC = () => {
                       <button
                         key={album.key}
                         type="button"
-                        disabled={isCurrent}
+                        disabled={isCurrent || isMovingPhoto}
                         onClick={() => confirmMovePhoto(album.name)}
                         className={`w-full p-2 rounded-[0.25rem] border flex items-center justify-between gap-3 text-left transition-colors ${
                           isCurrent
@@ -1504,7 +2034,6 @@ export const AlbumSection: React.FC = () => {
               </div>
             )}
 
-            {/* Hoặc nhập tên album mới */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1517,6 +2046,7 @@ export const AlbumSection: React.FC = () => {
               <div className="flex items-center gap-2">
                 <input
                   type="text"
+                  disabled={isMovingPhoto}
                   value={moveTargetAlbumInput}
                   onChange={(e) => setMoveTargetAlbumInput(e.target.value)}
                   placeholder="Ví dụ: Đà Lạt, Sa Pa..."
@@ -1524,12 +2054,13 @@ export const AlbumSection: React.FC = () => {
                 />
                 <button
                   type="submit"
-                  disabled={!moveTargetAlbumInput.trim()}
-                  className={`editorial-btn-primary px-4 py-2 text-xs font-semibold uppercase rounded-[0.25rem] cursor-pointer shrink-0 ${
-                    !moveTargetAlbumInput.trim() ? 'opacity-50 pointer-events-none' : ''
+                  disabled={!moveTargetAlbumInput.trim() || isMovingPhoto}
+                  className={`editorial-btn-primary px-4 py-2 text-xs font-semibold uppercase rounded-[0.25rem] cursor-pointer shrink-0 flex items-center gap-1.5 ${
+                    !moveTargetAlbumInput.trim() || isMovingPhoto ? 'opacity-50 pointer-events-none' : ''
                   }`}
                 >
-                  Chuyển
+                  {isMovingPhoto ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                  <span>Chuyển</span>
                 </button>
               </div>
             </form>
@@ -1538,14 +2069,14 @@ export const AlbumSection: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL XÁC NHẬN XÓA 1 ẢNH (IN-APP CONFIRMATION MODAL - KHÔNG DÙNG WINDOW.CONFIRM) */}
+      {/* MODAL XÁC NHẬN XÓA 1 ẢNH */}
       {/* ========================================================================= */}
       {photoToDelete && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setPhotoToDelete(null);
+            if (e.target === e.currentTarget && !isDeletingPhoto) setPhotoToDelete(null);
           }}
           className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150 overscroll-contain"
         >
@@ -1554,6 +2085,7 @@ export const AlbumSection: React.FC = () => {
             className="w-full max-w-md bg-white dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#333333] rounded-[0.35rem] shadow-2xl p-6 relative"
           >
             <button
+              disabled={isDeletingPhoto}
               onClick={() => setPhotoToDelete(null)}
               className="absolute top-4 right-4 p-1 text-[#808080] hover:text-black dark:hover:text-white cursor-pointer"
             >
@@ -1569,12 +2101,11 @@ export const AlbumSection: React.FC = () => {
                   Xác nhận xóa bức ảnh
                 </h4>
                 <span className="text-[11px] font-mono text-[#808080]">
-                  Thao tác này sẽ xóa ảnh vĩnh viễn khỏi album
+                  Thao tác này sẽ xóa ảnh vĩnh viễn khỏi Vercel Blob
                 </span>
               </div>
             </div>
 
-            {/* Thumbnail ảnh được chọn xóa */}
             <div className="my-4 p-3 bg-[#f5f5f5] dark:bg-[#1c1c1c] rounded-[0.25rem] border border-[#e5e5e5] dark:border-[#2e2e2e] flex items-center gap-3">
               <img
                 src={photoToDelete.imageUrl}
@@ -1586,7 +2117,7 @@ export const AlbumSection: React.FC = () => {
                   {photoToDelete.title}
                 </h5>
                 <p className="text-[11px] text-[#777777] dark:text-[#a3a3a3] font-mono mt-0.5">
-                  Album: {photoToDelete.albumName || getDefaultAlbumNameForLegacyPhoto(photoToDelete)} · {photoToDelete.date}
+                  Album: {photoToDelete.albumName || getDefaultAlbumNameForPhoto(photoToDelete)} · {photoToDelete.date}
                 </p>
                 {photoToDelete.caption && (
                   <p className="text-[11px] text-[#888888] dark:text-[#a3a3a3] truncate mt-0.5">
@@ -1603,6 +2134,7 @@ export const AlbumSection: React.FC = () => {
             <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-[#f0f0f0] dark:border-[#262626]">
               <button
                 type="button"
+                disabled={isDeletingPhoto}
                 onClick={() => setPhotoToDelete(null)}
                 className="px-4 py-2 text-xs font-semibold text-[#666666] dark:text-[#a0a0a0] hover:text-black dark:hover:text-white rounded-[0.25rem] transition-colors cursor-pointer"
               >
@@ -1610,11 +2142,16 @@ export const AlbumSection: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={isDeletingPhoto}
                 onClick={confirmDeletePhoto}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold uppercase tracking-wider rounded-[0.25rem] transition-colors cursor-pointer flex items-center gap-1.5 shadow-md"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Xóa bức ảnh này</span>
+                {isDeletingPhoto ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>{isDeletingPhoto ? 'Đang xóa...' : 'Xóa bức ảnh này'}</span>
               </button>
             </div>
           </div>
@@ -1622,14 +2159,14 @@ export const AlbumSection: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL XÁC NHẬN XÓA TOÀN BỘ ẢNH (CLEAR ALL CONFIRMATION) */}
+      {/* MODAL XÁC NHẬN XÓA TOÀN BỘ ẢNH */}
       {/* ========================================================================= */}
       {isClearingAll && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setIsClearingAll(false);
+            if (e.target === e.currentTarget && !isDeletingPhoto) setIsClearingAll(false);
           }}
           className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150 overscroll-contain"
         >
@@ -1638,6 +2175,7 @@ export const AlbumSection: React.FC = () => {
             className="w-full max-w-md bg-white dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#333333] rounded-[0.35rem] shadow-2xl p-6 relative"
           >
             <button
+              disabled={isDeletingPhoto}
               onClick={() => setIsClearingAll(false)}
               className="absolute top-4 right-4 p-1 text-[#808080] hover:text-black dark:hover:text-white cursor-pointer"
             >
@@ -1653,18 +2191,19 @@ export const AlbumSection: React.FC = () => {
                   Xóa toàn bộ {photos.length} ảnh?
                 </h4>
                 <span className="text-[11px] font-mono text-[#808080]">
-                  Hành động này sẽ làm trống toàn bộ album của bạn
+                  Hành động này sẽ làm trống toàn bộ album trên Blob
                 </span>
               </div>
             </div>
 
             <p className="text-xs text-[#555555] dark:text-[#a0a0a0] leading-relaxed">
-              Bạn có chắc chắn muốn xóa toàn bộ <span className="font-bold text-black dark:text-white">{photos.length} tấm ảnh</span> đang có trong album không? Thao tác này không thể hoàn tác.
+              Bạn có chắc chắn muốn xóa toàn bộ <span className="font-bold text-black dark:text-white">{photos.length} tấm ảnh</span> đang lưu trên máy chủ không? Thao tác này không thể hoàn tác.
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-[#f0f0f0] dark:border-[#262626]">
               <button
                 type="button"
+                disabled={isDeletingPhoto}
                 onClick={() => setIsClearingAll(false)}
                 className="px-4 py-2 text-xs font-semibold text-[#666666] dark:text-[#a0a0a0] hover:text-black dark:hover:text-white rounded-[0.25rem] transition-colors cursor-pointer"
               >
@@ -1672,11 +2211,16 @@ export const AlbumSection: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={isDeletingPhoto}
                 onClick={confirmClearAllPhotos}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold uppercase tracking-wider rounded-[0.25rem] transition-colors cursor-pointer flex items-center gap-1.5 shadow-md"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Xác nhận xóa hết</span>
+                {isDeletingPhoto ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>{isDeletingPhoto ? 'Đang xóa...' : 'Xác nhận xóa hết'}</span>
               </button>
             </div>
           </div>
@@ -1684,7 +2228,7 @@ export const AlbumSection: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL TẢI ẢNH LÊN (UPLOAD DIALOG) */}
+      {/* MODAL TẢI ẢNH LÊN (CLIENT UPLOAD QUA VERCEL BLOB HANDLEUPLOAD) */}
       {/* ========================================================================= */}
       {isUploadModalOpen && (
         <div
@@ -1692,7 +2236,7 @@ export const AlbumSection: React.FC = () => {
           aria-modal="true"
           data-lightbox-scroll="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
+            if (e.target === e.currentTarget && !isUploadingToBlob) {
               resetUploadModalState();
             }
           }}
@@ -1704,6 +2248,7 @@ export const AlbumSection: React.FC = () => {
           >
             {/* Nút đóng */}
             <button
+              disabled={isUploadingToBlob}
               onClick={resetUploadModalState}
               className="absolute top-5 right-5 p-1.5 text-[#808080] hover:text-black dark:hover:text-white rounded-[0.25rem] hover:bg-[#f0f0f0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
             >
@@ -1717,7 +2262,7 @@ export const AlbumSection: React.FC = () => {
                 Tải Ảnh Mới Lên
               </h3>
               <p className="text-xs text-[#666666] dark:text-[#a0a0a0] mt-1">
-                Ảnh được tự động tối ưu hóa và gom album theo địa điểm từ tên file (ví dụ: &ldquo;Hà Giang 1.jpg&rdquo;, &ldquo;ha-giang_3.png&rdquo; &rarr; &ldquo;Hà Giang&rdquo;).
+                Ảnh được nén trực tiếp trên trình duyệt và lưu an toàn theo đường dẫn địa điểm trên Vercel Blob.
               </p>
             </div>
 
@@ -1746,6 +2291,7 @@ export const AlbumSection: React.FC = () => {
                 type="file"
                 accept="image/*"
                 multiple
+                disabled={isUploadingToBlob}
                 onChange={handleFileChange}
                 className="hidden"
                 id="album-file-input"
@@ -1763,7 +2309,7 @@ export const AlbumSection: React.FC = () => {
                     Nhấp để chọn ảnh từ máy tính hoặc điện thoại
                   </span>
                   <span className="mt-1 text-xs text-[#808080]">
-                    Hỗ trợ JPG, PNG, WEBP, GIF (có thể chọn nhiều ảnh cùng lúc)
+                    Hỗ trợ JPG, PNG, WEBP, GIF (tự động nén &amp; chọn nhiều ảnh cùng lúc)
                   </span>
                 </label>
               ) : (
@@ -1794,12 +2340,14 @@ export const AlbumSection: React.FC = () => {
                           key={item.id}
                           className="relative aspect-square rounded-[0.125rem] overflow-hidden group border border-[#ddd] dark:border-[#333]"
                         >
-                          <img src={item.dataUrl} alt={item.fileName} className="w-full h-full object-cover" />
+                          <img src={item.previewUrl} alt={item.fileName} className="w-full h-full object-cover" />
                           <button
                             type="button"
-                            onClick={() =>
-                              setPreviewItems((prev) => prev.filter((p) => p.id !== item.id))
-                            }
+                            disabled={isUploadingToBlob}
+                            onClick={() => {
+                              URL.revokeObjectURL(item.previewUrl);
+                              setPreviewItems((prev) => prev.filter((p) => p.id !== item.id));
+                            }}
                             className="absolute top-1 right-1 p-1 bg-black/80 text-white rounded-full hover:bg-red-600 transition-colors cursor-pointer z-10"
                             title="Bỏ chọn ảnh này"
                           >
@@ -1834,7 +2382,6 @@ export const AlbumSection: React.FC = () => {
 
             {/* Các trường thông tin bổ sung */}
             <div className="mt-5 space-y-4">
-              {/* Chế độ chọn Album */}
               <div>
                 <label className="block text-xs font-mono font-semibold uppercase text-black dark:text-white mb-1.5">
                   Phân loại Album theo địa điểm
@@ -1842,6 +2389,7 @@ export const AlbumSection: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
+                    disabled={isUploadingToBlob}
                     onClick={() => setUploadAlbumMode('auto')}
                     className={`px-3 py-2 text-xs rounded-[0.25rem] border text-left font-medium transition-colors cursor-pointer ${
                       uploadAlbumMode === 'auto'
@@ -1853,6 +2401,7 @@ export const AlbumSection: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    disabled={isUploadingToBlob}
                     onClick={() => setUploadAlbumMode('manual')}
                     className={`px-3 py-2 text-xs rounded-[0.25rem] border text-left font-medium transition-colors cursor-pointer ${
                       uploadAlbumMode === 'manual'
@@ -1869,6 +2418,7 @@ export const AlbumSection: React.FC = () => {
                     <input
                       type="text"
                       list="existing-albums-datalist"
+                      disabled={isUploadingToBlob}
                       placeholder="Nhập tên album tiếng Việt (ví dụ: Hà Giang, Trung Quốc...)"
                       value={manualAlbumName}
                       onChange={(e) => setManualAlbumName(e.target.value)}
@@ -1889,6 +2439,7 @@ export const AlbumSection: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  disabled={isUploadingToBlob}
                   placeholder={
                     previewItems.length > 1
                       ? 'Để trống để giữ nguyên tên từng ảnh theo tên file...'
@@ -1906,6 +2457,7 @@ export const AlbumSection: React.FC = () => {
                     Danh mục phân loại
                   </label>
                   <select
+                    disabled={isUploadingToBlob}
                     value={uploadCategory}
                     onChange={(e) => setUploadCategory(e.target.value)}
                     className="w-full px-3 py-2.5 text-xs bg-[#f9f9f9] dark:bg-[#181818] border border-[#e5e5e5] dark:border-[#333333] rounded-[0.25rem] text-black dark:text-white focus:outline-none focus:border-[#ea580c] dark:focus:border-[#f59e0b] transition-colors cursor-pointer"
@@ -1931,6 +2483,7 @@ export const AlbumSection: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    disabled={isUploadingToBlob}
                     placeholder="Ví dụ: 10/11/2026 hoặc Năm 2026"
                     value={uploadDate}
                     onChange={(e) => setUploadDate(e.target.value)}
@@ -1945,6 +2498,7 @@ export const AlbumSection: React.FC = () => {
                 </label>
                 <textarea
                   rows={2}
+                  disabled={isUploadingToBlob}
                   placeholder="Ghi lại đôi dòng cảm xúc về bức ảnh này..."
                   value={uploadCaption}
                   onChange={(e) => setUploadCaption(e.target.value)}
@@ -1957,6 +2511,7 @@ export const AlbumSection: React.FC = () => {
             <div className="mt-6 pt-4 border-t border-[#f0f0f0] dark:border-[#262626] flex items-center justify-end gap-3">
               <button
                 type="button"
+                disabled={isUploadingToBlob}
                 onClick={resetUploadModalState}
                 className="px-4 py-2 text-xs font-semibold text-[#666666] dark:text-[#a0a0a0] hover:text-black dark:hover:text-white rounded-[0.25rem] transition-colors cursor-pointer"
               >
@@ -1965,14 +2520,24 @@ export const AlbumSection: React.FC = () => {
 
               <button
                 type="button"
-                disabled={previewItems.length === 0 || isProcessing}
+                disabled={previewItems.length === 0 || isProcessing || isUploadingToBlob}
                 onClick={handleConfirmUpload}
                 className={`editorial-btn-primary cursor-pointer text-xs uppercase tracking-wider font-semibold py-2.5 px-6 flex items-center gap-2 ${
-                  previewItems.length === 0 || isProcessing ? 'opacity-50 pointer-events-none' : ''
+                  previewItems.length === 0 || isProcessing || isUploadingToBlob
+                    ? 'opacity-50 pointer-events-none'
+                    : ''
                 }`}
               >
                 {isProcessing ? (
-                  <span>Đang xử lý ảnh...</span>
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang nén ảnh...</span>
+                  </>
+                ) : isUploadingToBlob ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{uploadProgressText || 'Đang tải lên...'}</span>
+                  </>
                 ) : (
                   <>
                     <Upload className="w-3.5 h-3.5" />
@@ -1986,7 +2551,7 @@ export const AlbumSection: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* LIGHTBOX XEM ẢNH KÍCH THƯỚC THẬT (TRUE ASPECT RATIO LIGHTBOX) */}
+      {/* LIGHTBOX XEM ẢNH KÍCH THƯỚC THẬT */}
       {/* ========================================================================= */}
       {currentLightboxPhoto && lightboxIndex !== null && (
         <div
@@ -2010,7 +2575,7 @@ export const AlbumSection: React.FC = () => {
                 [{lightboxIndex + 1} / {filteredPhotos.length}]
               </span>
               <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-[#f59e0b] text-black font-bold rounded-[0.125rem]">
-                {currentLightboxPhoto.albumName || getDefaultAlbumNameForLegacyPhoto(currentLightboxPhoto)}
+                {currentLightboxPhoto.albumName || getDefaultAlbumNameForPhoto(currentLightboxPhoto)}
               </span>
               <span className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-white/10 rounded-[0.125rem]">
                 {currentLightboxPhoto.category}
@@ -2018,16 +2583,17 @@ export const AlbumSection: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Chuyển sang album khác */}
-              <button
-                type="button"
-                onClick={(e) => promptMovePhoto(currentLightboxPhoto, e)}
-                className="px-3 py-1.5 border border-[#333333] rounded-[0.25rem] text-[#cccccc] hover:text-white hover:border-[#f59e0b] transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-                title="Chuyển ảnh sang album khác"
-              >
-                <FolderInput className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Chuyển album</span>
-              </button>
+              {isAdminAuthenticated && (
+                <button
+                  type="button"
+                  onClick={(e) => promptMovePhoto(currentLightboxPhoto, e)}
+                  className="px-3 py-1.5 border border-[#333333] rounded-[0.25rem] text-[#cccccc] hover:text-white hover:border-[#f59e0b] transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                  title="Chuyển ảnh sang album khác"
+                >
+                  <FolderInput className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Chuyển album</span>
+                </button>
+              )}
 
               {/* Nút phóng to tự nhiên */}
               <button
@@ -2049,18 +2615,19 @@ export const AlbumSection: React.FC = () => {
                 <Download className="w-4 h-4" />
               </a>
 
-              {/* Nút Xóa ảnh trực tiếp trong Lightbox */}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  promptDeletePhoto(currentLightboxPhoto, e);
-                }}
-                className="px-3 py-1.5 border border-red-700 bg-red-950/80 rounded-[0.25rem] text-red-300 hover:text-white hover:bg-red-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-                title="Xóa ảnh này khỏi album"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Xóa ảnh</span>
-              </button>
+              {isAdminAuthenticated && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    promptDeletePhoto(currentLightboxPhoto, e);
+                  }}
+                  className="px-3 py-1.5 border border-red-700 bg-red-950/80 rounded-[0.25rem] text-red-300 hover:text-white hover:bg-red-700 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                  title="Xóa ảnh này khỏi album"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Xóa ảnh</span>
+                </button>
+              )}
 
               {/* Đóng Lightbox */}
               <button
@@ -2073,7 +2640,7 @@ export const AlbumSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Vùng ảnh chính với tỉ lệ gốc chuẩn (True aspect ratio object-contain) */}
+          {/* Vùng ảnh chính với tỉ lệ gốc chuẩn */}
           <div
             data-lightbox-scroll={isZoomed ? 'true' : undefined}
             className={`flex-1 relative flex items-center justify-center p-4 sm:p-8 select-none ${
@@ -2083,7 +2650,6 @@ export const AlbumSection: React.FC = () => {
               if (e.target === e.currentTarget) setLightboxIndex(null);
             }}
           >
-            {/* Nút lùi ảnh trước */}
             {filteredPhotos.length > 1 && (
               <button
                 type="button"
@@ -2095,7 +2661,6 @@ export const AlbumSection: React.FC = () => {
               </button>
             )}
 
-            {/* Khung ảnh */}
             <div
               className={`relative transition-all duration-300 flex items-center justify-center ${
                 isZoomed
@@ -2119,7 +2684,6 @@ export const AlbumSection: React.FC = () => {
               />
             </div>
 
-            {/* Nút tiến ảnh tiếp theo */}
             {filteredPhotos.length > 1 && (
               <button
                 onClick={handleLightboxNext}

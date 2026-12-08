@@ -45,6 +45,27 @@ export function normalizeAlbumKey(raw: string): string {
     .trim();
 }
 
+export function toAlbumSlug(raw: string): string {
+  const normalized = normalizeAlbumKey(raw)
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return normalized || 'khoanh-khac';
+}
+
+export function sanitizeUploadFilename(filename: string, forcedExt?: string): string {
+  const extMatch = /\.([a-zA-Z0-9]+)$/.exec(filename);
+  const ext = forcedExt || (extMatch ? extMatch[1].toLowerCase() : 'jpg');
+  const base = filename.replace(/\.[^/.]+$/, '');
+  const slugBase = normalizeAlbumKey(base)
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `${slugBase || 'photo'}.${ext}`;
+}
+
 /**
  * Từ điển tên địa danh / album tiếng Việt có dấu chuẩn.
  * Key đã được chuẩn hóa bằng `normalizeAlbumKey`.

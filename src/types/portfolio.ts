@@ -26,6 +26,7 @@ export interface Hobby {
 
 export interface AlbumPhoto {
   id: string;
+  pathname?: string;
   title: string;
   caption?: string;
   category: string;
