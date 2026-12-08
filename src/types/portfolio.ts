@@ -29,9 +29,19 @@ export interface AlbumPhoto {
   title: string;
   caption?: string;
   category: string;
+  albumName?: string;
   date: string;
   imageUrl: string;
   isCustomUpload?: boolean;
+}
+
+export interface LocationAlbum {
+  key: string;
+  name: string;
+  coverImageUrl: string;
+  coverPhotoId: string;
+  photoCount: number;
+  latestDate: string;
 }
 
 export interface SocialLink {
