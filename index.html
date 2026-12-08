@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nguyễn Bảo Long – Minimalist Portfolio</title>
+    <meta name="description" content="Website cá nhân của Nguyễn Bảo Long – IT Student tại Trường Đại học Hải Phòng. Phong cách thiết kế Black & White Minimalist Portfolio." />
+    <meta property="og:title" content="Nguyễn Bảo Long – Minimalist Portfolio" />
+    <meta property="og:description" content="Website cá nhân của Nguyễn Bảo Long – IT Student tại Trường Đại học Hải Phòng. Phong cách thiết kế Black & White Minimalist Portfolio." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('portfolio-theme');
+          var isDark = (saved === 'dark' || saved === 'light')
+            ? saved === 'dark'
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#ffffff] dark:bg-[#000000] text-[#1b1c1c] dark:text-[#f2f0f0] antialiased selection:bg-[#f59e0b] selection:text-black dark:selection:bg-[#fbbf24] dark:selection:text-black transition-colors duration-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

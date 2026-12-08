@@ -1,0 +1,6 @@
+{
+  "name": "Monochrome Editorial Gallery",
+  "description": "Gallery-grade editorial portfolio and exhibition catalog featuring architectural minimalism, monolithic typography, and curated contemporary collections.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

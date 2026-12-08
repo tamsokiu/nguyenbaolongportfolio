@@ -1,0 +1,221 @@
+---
+name: Monochrome Editorial Gallery
+colors:
+  surface: '#faf9f9'
+  surface-dim: '#dbdad9'
+  surface-bright: '#faf9f9'
+  surface-container-lowest: '#ffffff'
+  surface-container-low: '#f5f3f3'
+  surface-container: '#efeded'
+  surface-container-high: '#e9e8e8'
+  surface-container-highest: '#e3e2e2'
+  on-surface: '#1b1c1c'
+  on-surface-variant: '#4c4546'
+  inverse-surface: '#303031'
+  inverse-on-surface: '#f2f0f0'
+  outline: '#7e7576'
+  outline-variant: '#cfc4c5'
+  surface-tint: '#5e5e5e'
+  primary: '#000000'
+  on-primary: '#ffffff'
+  primary-container: '#1b1b1b'
+  on-primary-container: '#848484'
+  inverse-primary: '#c6c6c6'
+  secondary: '#5f5e5e'
+  on-secondary: '#ffffff'
+  secondary-container: '#e2dfde'
+  on-secondary-container: '#636262'
+  tertiary: '#000000'
+  on-tertiary: '#ffffff'
+  tertiary-container: '#1b1b1b'
+  on-tertiary-container: '#848484'
+  error: '#ba1a1a'
+  on-error: '#ffffff'
+  error-container: '#ffdad6'
+  on-error-container: '#93000a'
+  primary-fixed: '#e2e2e2'
+  primary-fixed-dim: '#c6c6c6'
+  on-primary-fixed: '#1b1b1b'
+  on-primary-fixed-variant: '#474747'
+  secondary-fixed: '#e5e2e1'
+  secondary-fixed-dim: '#c8c6c5'
+  on-secondary-fixed: '#1c1b1b'
+  on-secondary-fixed-variant: '#474746'
+  tertiary-fixed: '#e2e2e2'
+  tertiary-fixed-dim: '#c6c6c6'
+  on-tertiary-fixed: '#1b1b1b'
+  on-tertiary-fixed-variant: '#474747'
+  background: '#faf9f9'
+  on-background: '#1b1c1c'
+  surface-variant: '#e3e2e2'
+typography:
+  display-hero:
+    fontFamily: Be Vietnam Pro
+    fontSize: 5.5rem
+    fontWeight: '800'
+    lineHeight: '1.05'
+    letterSpacing: -0.04em
+  display-hero-mobile:
+    fontFamily: Be Vietnam Pro
+    fontSize: 2.75rem
+    fontWeight: '800'
+    lineHeight: '1.1'
+    letterSpacing: -0.03em
+  headline-lg:
+    fontFamily: Be Vietnam Pro
+    fontSize: 3.5rem
+    fontWeight: '700'
+    lineHeight: '1.15'
+    letterSpacing: -0.03em
+  headline-lg-mobile:
+    fontFamily: Be Vietnam Pro
+    fontSize: 2rem
+    fontWeight: '700'
+    lineHeight: '1.2'
+    letterSpacing: -0.02em
+  headline-md:
+    fontFamily: Be Vietnam Pro
+    fontSize: 2rem
+    fontWeight: '600'
+    lineHeight: '1.25'
+    letterSpacing: -0.02em
+  headline-sm:
+    fontFamily: Be Vietnam Pro
+    fontSize: 1.375rem
+    fontWeight: '600'
+    lineHeight: '1.35'
+    letterSpacing: -0.01em
+  body-lg:
+    fontFamily: Be Vietnam Pro
+    fontSize: 1.125rem
+    fontWeight: '400'
+    lineHeight: '1.7'
+    letterSpacing: -0.01em
+  body-md:
+    fontFamily: Be Vietnam Pro
+    fontSize: 0.9375rem
+    fontWeight: '400'
+    lineHeight: '1.6'
+    letterSpacing: '0'
+  body-sm:
+    fontFamily: Be Vietnam Pro
+    fontSize: 0.8125rem
+    fontWeight: '400'
+    lineHeight: '1.5'
+    letterSpacing: 0.01em
+  label-caps:
+    fontFamily: Be Vietnam Pro
+    fontSize: 0.6875rem
+    fontWeight: '600'
+    lineHeight: '1.4'
+    letterSpacing: 0.14em
+  label-ui:
+    fontFamily: Be Vietnam Pro
+    fontSize: 0.875rem
+    fontWeight: '500'
+    lineHeight: '1.25'
+    letterSpacing: 0.01em
+rounded:
+  sm: 0.125rem
+  DEFAULT: 0.25rem
+  md: 0.375rem
+  lg: 0.5rem
+  xl: 0.75rem
+  full: 9999px
+spacing:
+  gutter: 1.5rem
+  gutter-desktop: 2.5rem
+  margin: 1.25rem
+  margin-tablet: 2.5rem
+  margin-desktop: 4.5rem
+  space-xs: 0.375rem
+  space-sm: 0.75rem
+  space-md: 1.5rem
+  space-lg: 3rem
+  space-xl: 6rem
+---
+
+## Brand & Style
+
+This design system establishes a gallery-grade editorial portfolio aesthetic tailored for high-end creative work. Rooted in disciplined modernism, it evokes the contemplative stillness of an haute curation space: architectural, uncompromising, and deeply respectful of negative space. 
+
+The visual identity relies on extreme contrast between pure pitch black and crisp white surfaces, calibrated with delicate micro-structural lines. Typography takes absolute prominence—functioning simultaneously as communicative text and monumental visual architecture. The emotional response is one of authority, craft, poise, and absolute clarity. Extraneous embellishments and saturated color accents are discarded in favor of refined proportion, precise alignment, and tactile typographic scale.
+
+## Colors
+
+The palette is an absolute monochrome spectrum engineered for severe contrast and optical purity.
+
+- **Primary (`#000000`)**: Pure carbon black. Used for high-impact display headlines, primary actions, deep accent fills, and structural hairline borders.
+- **Secondary (`#1A1A1A`)**: Deep charcoal. Employed for inverted dark modules, footer anchors, and contextual callout blocks that demand subtle depth without breaking monochrome fidelity.
+- **Neutral (`#808080`)**: Balanced mid-tone gray. Dedicated strictly to metadata, timestamps, captions, secondary descriptions, and passive boundaries.
+- **Surface Foundations**: Pure crisp white (`#FFFFFF`) forms the foundational canvas, paired with subtle architectural light gray panels (`#F2F2F2`) to delimit discrete card containers and contextual work displays.
+
+No secondary chromatic hues, accent tints, or multi-color gradients are permitted under any condition. Visual priority is dictated entirely through typographic weight, surface luminance, and negative space.
+
+## Typography
+
+The typographic hierarchy is set exclusively in **Be Vietnam Pro**, celebrating geometric rigor, high glyph precision, and contemporary editorial character.
+
+### Hierarchy & Editorial Rules
+- **Display Hero & Headline Levels**: Must be rendered with tight negative tracking (`-0.03em` to `-0.04em`) to create monolithic, authoritative lockups. Use heavy weights (`700` to `800`) to anchor project entries and visual statements.
+- **Editorial Sub-headers**: Set `label-caps` in uppercase with wide tracking (`0.14em`) for section indices, client metadata, role classifications, and gallery cataloging (e.g., `01 / SELECTED WORKS`).
+- **Body & Longform**: Main body prose adopts generous line heights (`1.6` to `1.7`) in regular weight (`400`) to balance visual density against the surrounding open canvas.
+
+## Layout & Spacing
+
+The structural layout relies on an architectonic 12-column grid anchored by expansive margins, creating breathing room reminiscent of modern art monographs.
+
+- **Desktop (1024px+)**: 12-column grid, fluid column tracks, `2.5rem` (`40px`) gutters, and an outer margin of `4.5rem` (`72px`). Maximum reading containers cap at `1440px`.
+- **Tablet (768px - 1023px)**: 8-column grid with `1.5rem` gutters and `2.5rem` outer canvas padding.
+- **Mobile (< 768px)**: 4-column fluid stack, `1rem` gutters, and `1.25rem` outer margins.
+
+Generous vertical cadence governs section dividers: editorial project showcases must utilize `space-xl` (`6rem` / `96px`) to isolate individual studies. Hairline divider rules (1px `#E0E0E0` or `#000000`) delineate grid modules without breaking spatial continuity.
+
+## Elevation & Depth
+
+This design system decisively rejects traditional ambient drop shadows, blurred neomorphic projections, and skeuomorphic gradients. Elevation is communicated strictly through surface layering and razor-thin architectural boundaries:
+
+1. **Planar Tiers**:
+   - **Base Canvas**: Crisp White (`#FFFFFF`).
+   - **Subordinate Modules**: Light Gray (`#F2F2F2`) card and work display planes.
+   - **Monolithic Insets**: Deep Charcoal (`#1A1A1A`) surfaces used for inverted editorial highlights, statement quotes, or contact surfaces.
+2. **Hairline Outlines**: Boundaries are defined solely by crisp `1px` structural borders. Light mode panels feature a delicate `#E5E5E5` or sharp `#000000` perimeter stroke. 
+3. **Hover & Interactive State Depth**: Hover states do not lift along the Z-axis with blurred shadows. Instead, depth is conveyed through binary inversion (e.g., `#FFFFFF` shifting to `#000000`, or a 1px border snapping from `#E5E5E5` to `#000000`).
+
+## Shapes
+
+The design system employs a soft corner treatment (`roundedness: 1` = `0.25rem` / `4px`), striking an intentional equilibrium between structural architectural precision and refined contemporary software craftsmanship.
+
+- **Base Radius (`0.25rem`)**: Applied universally to interactive buttons, input elements, filter chips, and image containers.
+- **Large Radius (`rounded-lg: 0.5rem`)**: Applied selectively to expansive project cards and modal frames.
+- **Pills & Full Rounds**: Strictly prohibited for structural components or cards. Tags and utility indicators remain softly squared (`0.25rem`) to maintain structural editorial rhythm.
+
+## Components
+
+### Buttons
+- **Primary**: Solid `#000000` fill with `#FFFFFF` text (`label-ui`), 1px solid `#000000` border, `0.25rem` radius. Padding: `0.75rem 1.75rem`. Hover state inverts to `#FFFFFF` background with `#000000` text and border.
+- **Secondary / Minimal**: Transparent background, `#000000` text, 1px solid `#000000` border. Hover fills with `#F2F2F2` or transitions to solid `#000000` with white text.
+- **Text Link Action**: Underlined by a persistent 1px border separated by `4px` padding, shifting slightly rightward on interaction.
+
+### Chips & Tags
+- Used for project category labeling, tech stacks, and disciplines.
+- Background in `#F2F2F2` or transparent with a 1px border in `#000000` or `#E5E5E5`.
+- Typography set in `label-caps` (uppercase, letter-spaced) with `#000000` or `#808080` ink. Radius is `0.25rem`.
+
+### Project Cards & Case Study Containers
+- Constructed on a `#F2F2F2` background or `#FFFFFF` canvas enclosed with a crisp 1px `#E5E5E5` border line.
+- Images feature clean-cut aspect ratios (16:10 or 4:3) with `0.25rem` corner radius.
+- Metadata is cataloged systematically: Project number (`01`, `02`) set in `label-caps` `#808080`, project title in `headline-sm` `#000000`, and disciplines separated by subtle slashes (`/`).
+
+### Input Fields & Contact Elements
+- Single-line and multiline forms use a minimalist bottom-rule or full 1px border in `#E5E5E5`.
+- Focus snaps the border instantly to 1px `#000000`. Background remains pure `#FFFFFF`.
+- Placeholder text in `#808080`. Floating labels or static captions utilize `label-caps`.
+
+### Lists & Index Rows
+- Editorial archive rows divided by full-width 1px `#E5E5E5` rules.
+- Row heights are generous (`4.5rem` to `5.5rem`), aligning year, client name, service discipline, and directional arrows across matching grid columns.
+- On hover, the row transitions into an inverted solid `#000000` bar or highlights text in bold with micro-translations.
+
+### Checkboxes & Radio Controls
+- Sharp square (`checkbox`, `0.125rem` inner radius) or circular (`radio`) 1px `#000000` frames. Checked state is solid `#000000` with crisp white micro-check indicator.
