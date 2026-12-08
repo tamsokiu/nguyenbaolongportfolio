@@ -377,7 +377,7 @@ export const AlbumSection: React.FC = () => {
               </span>
             </div>
             <h2 className="font-editorial text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter uppercase mt-2">
-              Album Ảnh Của Bạn
+              Album Ảnh Cá Nhân
             </h2>
           </div>
 
@@ -795,7 +795,7 @@ export const AlbumSection: React.FC = () => {
 
             {/* Tiêu đề modal */}
             <div>
-              <span className="text-label-caps text-[#808080]">ALBUM ẢNH CỦA BẠN</span>
+              <span className="text-label-caps text-[#808080]">ALBUM ẢNH CÁ NHÂN</span>
               <h3 className="font-editorial text-2xl sm:text-3xl font-black uppercase tracking-tight text-black dark:text-white mt-1">
                 Tải Ảnh Mới Lên
               </h3>
