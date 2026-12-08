@@ -3,7 +3,7 @@ import {
   normalizeAlbumKey,
   resolveAlbumDisplayNameServer,
   isSafeAlbumImagePathname
-} from './albumUtils';
+} from './albumUtils.js';
 
 export const REGISTRY_PATHNAME = 'albums/_meta/registry.json';
 

@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 giờ
 
 export function getAdminPasswordFromEnv(): string {
-  return (process.env.ADMIN_PASSWORD || '').trim();
+  const raw = process.env.ADMIN_PASSWORD;
+  return typeof raw === 'string' ? raw.trim() : '';
 }
 
 export function isAdminConfigured(): boolean {
@@ -15,7 +16,12 @@ export function isBlobConfigured(): boolean {
 }
 
 function getSigningKey(): Buffer {
-  const secretSource = (process.env.AUTH_SECRET || '').trim() || getAdminPasswordFromEnv();
+  const adminPassword = getAdminPasswordFromEnv();
+  if (!adminPassword) {
+    throw new Error('ADMIN_PASSWORD_NOT_CONFIGURED');
+  }
+  const authSecret = typeof process.env.AUTH_SECRET === 'string' ? process.env.AUTH_SECRET.trim() : '';
+  const secretSource = authSecret || adminPassword;
   return crypto
     .createHash('sha256')
     .update(`portfolio-album-admin-v1:${secretSource}`)
@@ -24,12 +30,13 @@ function getSigningKey(): Buffer {
 
 export function verifyAdminPassword(candidate: string): boolean {
   const configured = getAdminPasswordFromEnv();
-  if (!configured || typeof candidate !== 'string' || !candidate) {
+  const normalizedCandidate = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!configured || !normalizedCandidate) {
     return false;
   }
 
-  const candidateHash = crypto.createHash('sha256').update(candidate).digest();
-  const configuredHash = crypto.createHash('sha256').update(configured).digest();
+  const candidateHash = crypto.createHash('sha256').update(normalizedCandidate, 'utf8').digest();
+  const configuredHash = crypto.createHash('sha256').update(configured, 'utf8').digest();
   return crypto.timingSafeEqual(candidateHash, configuredHash);
 }
 
@@ -75,18 +82,18 @@ export function verifyAdminSessionToken(token: string | null | undefined): boole
     return false;
   }
 
-  const expectedSignature = crypto
-    .createHmac('sha256', getSigningKey())
-    .update(payloadEncoded)
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(signatureProvided, 'utf8');
-  const expectedBuf = Buffer.from(expectedSignature, 'utf8');
-  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-    return false;
-  }
-
   try {
+    const expectedSignature = crypto
+      .createHmac('sha256', getSigningKey())
+      .update(payloadEncoded)
+      .digest('base64url');
+
+    const sigBuf = Buffer.from(signatureProvided, 'utf8');
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return false;
+    }
+
     const payload = JSON.parse(Buffer.from(payloadEncoded, 'base64url').toString('utf8')) as AdminTokenPayload;
     return (
       payload &&
@@ -119,7 +126,10 @@ export function jsonResponse(data: unknown, status = 200): Response {
 export function requireAdminAuth(request: Request): Response | null {
   if (!isAdminConfigured()) {
     return jsonResponse(
-      { error: 'Chưa cấu hình biến môi trường ADMIN_PASSWORD trên máy chủ.' },
+      {
+        code: 'ADMIN_NOT_CONFIGURED',
+        error: 'Máy chủ chưa cấu hình biến môi trường ADMIN_PASSWORD.'
+      },
       503
     );
   }
@@ -127,7 +137,10 @@ export function requireAdminAuth(request: Request): Response | null {
   const token = extractBearerToken(request);
   if (!verifyAdminSessionToken(token)) {
     return jsonResponse(
-      { error: 'Mật khẩu quản trị không hợp lệ hoặc phiên đăng nhập đã hết hạn.' },
+      {
+        code: 'UNAUTHORIZED',
+        error: 'Phiên đăng nhập quản trị không hợp lệ hoặc đã hết hạn.'
+      },
       401
     );
   }

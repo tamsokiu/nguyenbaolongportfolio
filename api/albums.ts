@@ -1,16 +1,16 @@
 import { rename } from '@vercel/blob';
-import { requireAdminAuth, isBlobConfigured, jsonResponse } from './_lib/auth';
+import { requireAdminAuth, isBlobConfigured, jsonResponse } from './_lib/auth.js';
 import {
   normalizeAlbumKey,
   resolveAlbumDisplayNameServer,
   sanitizeBlobFilename
-} from './_lib/albumUtils';
+} from './_lib/albumUtils.js';
 import {
   listAllAlbumImageBlobs,
   readRegistry,
   writeRegistry,
   inferAlbumFromPathname
-} from './_lib/blobRegistry';
+} from './_lib/blobRegistry.js';
 
 /**
  * PATCH /api/albums — Đổi tên album (và gộp hoặc di chuyển thư mục Blob tương ứng) hoặc đặt ảnh bìa album.

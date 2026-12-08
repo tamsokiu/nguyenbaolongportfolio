@@ -1,11 +1,11 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { requireAdminAuth, isBlobConfigured, jsonResponse } from './_lib/auth';
+import { requireAdminAuth, isBlobConfigured, jsonResponse } from './_lib/auth.js';
 import {
   isSafeAlbumImagePathname,
   resolveAlbumDisplayNameServer,
   normalizeAlbumKey
-} from './_lib/albumUtils';
-import { readRegistry, writeRegistry } from './_lib/blobRegistry';
+} from './_lib/albumUtils.js';
+import { readRegistry, writeRegistry } from './_lib/blobRegistry.js';
 
 interface ClientUploadPayload {
   title?: string;

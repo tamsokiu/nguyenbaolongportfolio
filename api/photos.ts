@@ -1,18 +1,18 @@
 import { del, rename } from '@vercel/blob';
-import { requireAdminAuth, isBlobConfigured, jsonResponse } from './_lib/auth';
+import { requireAdminAuth, isBlobConfigured, jsonResponse } from './_lib/auth.js';
 import {
   isSafeAlbumImagePathname,
   normalizeAlbumKey,
   resolveAlbumDisplayNameServer,
   sanitizeBlobFilename
-} from './_lib/albumUtils';
+} from './_lib/albumUtils.js';
 import {
   listAllAlbumImageBlobs,
   readRegistry,
   writeRegistry,
   buildHydratedPhotoFromBlob,
   inferAlbumFromPathname
-} from './_lib/blobRegistry';
+} from './_lib/blobRegistry.js';
 
 /**
  * GET /api/photos — Ai cũng xem được. Đọc danh sách ảnh và thông tin album từ Vercel Blob.

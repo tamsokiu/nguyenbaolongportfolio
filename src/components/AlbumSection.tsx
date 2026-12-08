@@ -112,6 +112,8 @@ export const AlbumSection: React.FC = () => {
   const [isLoadingPhotos, setIsLoadingPhotos] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [blobConfigured, setBlobConfigured] = useState<boolean>(true);
+  const [adminConfigured, setAdminConfigured] = useState<boolean | null>(null);
+  const [authStatusError, setAuthStatusError] = useState<string | null>(null);
 
   // Phiên đăng nhập quản trị (lưu token trong bộ nhớ JS, xác thực phía server bằng ADMIN_PASSWORD)
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -197,9 +199,52 @@ export const AlbumSection: React.FC = () => {
     }
   }, []);
 
+  const checkAuthStatus = useCallback(async () => {
+    setAuthStatusError(null);
+    try {
+      const res = await fetch('/api/auth', { cache: 'no-store' });
+      const rawText = await res.text();
+      type AuthStatusResponse = {
+        adminConfigured?: boolean;
+        blobConfigured?: boolean;
+        error?: string;
+      };
+      let data: AuthStatusResponse | null = null;
+
+      try {
+        data = rawText ? (JSON.parse(rawText) as AuthStatusResponse) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok || !data) {
+        setAuthStatusError(
+          data?.error || `Lỗi API xác thực (/api/auth trả về mã ${res.status}).`
+        );
+        return;
+      }
+
+      if (typeof data.adminConfigured === 'boolean') {
+        setAdminConfigured(data.adminConfigured);
+      }
+      if (typeof data.blobConfigured === 'boolean') {
+        setBlobConfigured(data.blobConfigured);
+      }
+    } catch {
+      setAuthStatusError('Không thể kết nối tới API xác thực (/api/auth).');
+    }
+  }, []);
+
   useEffect(() => {
     fetchPhotosFromBlob();
-  }, [fetchPhotosFromBlob]);
+    void checkAuthStatus();
+  }, [fetchPhotosFromBlob, checkAuthStatus]);
+
+  useEffect(() => {
+    if (isAuthModalOpen) {
+      void checkAuthStatus();
+    }
+  }, [isAuthModalOpen, checkAuthStatus]);
 
   // Tự động ẩn toast sau 3.5 giây
   useEffect(() => {
@@ -512,7 +557,7 @@ export const AlbumSection: React.FC = () => {
   // Đăng nhập quản trị (kiểm tra mật khẩu ADMIN_PASSWORD ở server)
   const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pwd = adminPasswordInput;
+    const pwd = adminPasswordInput.trim();
     if (!pwd) {
       setAuthError('Vui lòng nhập mật khẩu quản trị.');
       return;
@@ -528,16 +573,58 @@ export const AlbumSection: React.FC = () => {
         body: JSON.stringify({ password: pwd })
       });
 
-      const data = (await res.json().catch(() => ({}))) as {
+      const rawText = await res.text();
+      type AuthLoginResponse = {
         token?: string;
+        code?: string;
         error?: string;
       };
+      let data: AuthLoginResponse | null = null;
 
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Mật khẩu quản trị không đúng.');
+      try {
+        data = rawText ? (JSON.parse(rawText) as AuthLoginResponse) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!data && !res.ok) {
+        setAuthError(`Lỗi máy chủ (${res.status}): API /api/auth không trả về dữ liệu hợp lệ.`);
         return;
       }
 
+      if (!res.ok) {
+        if (res.status === 503 || data?.code === 'ADMIN_NOT_CONFIGURED') {
+          setAdminConfigured(false);
+          setAuthError(data?.error || 'Máy chủ chưa cấu hình biến môi trường ADMIN_PASSWORD.');
+          return;
+        }
+        if (res.status >= 500 || data?.code === 'SERVER_ERROR') {
+          setAuthError(data?.error || `Lỗi máy chủ (${res.status}) khi xử lý xác thực.`);
+          return;
+        }
+        if (res.status === 404) {
+          setAuthError('Không tìm thấy API đăng nhập (/api/auth) trên máy chủ.');
+          return;
+        }
+        if (res.status === 400) {
+          setAuthError(data?.error || 'Dữ liệu yêu cầu đăng nhập không hợp lệ.');
+          return;
+        }
+        if (res.status === 401 || data?.code === 'INVALID_PASSWORD') {
+          setAuthError(data?.error || 'Mật khẩu quản trị không chính xác.');
+          return;
+        }
+        setAuthError(data?.error || `Lỗi API (${res.status}): không thể xác thực.`);
+        return;
+      }
+
+      if (!data?.token) {
+        setAuthError('API đăng nhập không trả về phiên làm việc hợp lệ.');
+        return;
+      }
+
+      setAdminConfigured(true);
+      setAuthStatusError(null);
       setAdminToken(data.token);
       setAdminPasswordInput('');
       setIsAuthModalOpen(false);
@@ -567,7 +654,7 @@ export const AlbumSection: React.FC = () => {
         }
       }
     } catch {
-      setAuthError('Không thể kết nối máy chủ để xác thực mật khẩu.');
+      setAuthError('Không thể kết nối tới API xác thực (/api/auth) trên máy chủ.');
     } finally {
       setIsAuthenticating(false);
     }
@@ -707,7 +794,8 @@ export const AlbumSection: React.FC = () => {
     } catch (err) {
       console.error('Lỗi tải ảnh lên Vercel Blob:', err);
       const msg = err instanceof Error ? err.message : 'Tải ảnh lên thất bại.';
-      if (msg.toLowerCase().includes('401') || msg.toLowerCase().includes('mật khẩu')) {
+      const lowerMsg = msg.toLowerCase();
+      if (lowerMsg.includes('401') || lowerMsg.includes('unauthorized') || lowerMsg.includes('phiên đăng nhập')) {
         handleUnauthorizedResponse({ type: 'upload' });
         return;
       }
@@ -1776,6 +1864,22 @@ export const AlbumSection: React.FC = () => {
               </div>
             </div>
 
+            {adminConfigured === false && (
+              <div className="mb-3 p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-[0.25rem] flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  Máy chủ chưa cấu hình biến môi trường <code className="font-mono">ADMIN_PASSWORD</code>. Vui lòng thêm biến này trên Vercel rồi Redeploy.
+                </span>
+              </div>
+            )}
+
+            {authStatusError && (
+              <div className="mb-3 p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-[0.25rem] flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{authStatusError}</span>
+              </div>
+            )}
+
             {!blobConfigured && (
               <div className="mb-3 p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-[0.25rem] text-xs text-amber-900 dark:text-amber-200">
                 Lưu ý: Máy chủ chưa gắn biến <code className="font-mono">BLOB_READ_WRITE_TOKEN</code> để lưu ảnh lên Vercel Blob.
@@ -1818,9 +1922,9 @@ export const AlbumSection: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={isAuthenticating || !adminPasswordInput}
+                disabled={isAuthenticating || !adminPasswordInput.trim()}
                 className={`editorial-btn-primary px-5 py-2 text-xs font-semibold uppercase tracking-wider rounded-[0.25rem] cursor-pointer flex items-center gap-1.5 ${
-                  isAuthenticating || !adminPasswordInput ? 'opacity-50 pointer-events-none' : ''
+                  isAuthenticating || !adminPasswordInput.trim() ? 'opacity-50 pointer-events-none' : ''
                 }`}
               >
                 {isAuthenticating ? (
