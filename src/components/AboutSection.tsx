@@ -46,7 +46,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onNavigateTab }) => 
               </div>
 
               <h3 className="mt-8 font-editorial text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white leading-tight">
-                &ldquo;Đam mê kiến tạo sản phẩm qua những dòng mã nguồn sạch và <span className="text-[#fbbf24]">giao diện tối giản</span>.&rdquo;
+                &ldquo;Đam mê kiến tạo sản phẩm qua những dòng mã nguồn và <span className="text-[#fbbf24]">giao diện tối giản</span>.&rdquo;
               </h3>
 
               <div className="mt-6 space-y-4 text-sm text-[#c6c6c6] leading-relaxed">
