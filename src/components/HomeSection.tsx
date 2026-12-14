@@ -282,7 +282,6 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
             className="pt-3 border-t border-[#333333] flex items-center justify-between text-xs text-[#888888] font-mono"
           >
             <span>Sinh viên CNTT · Trường Đại học Hải Phòng</span>
-            <span>Nhấn ESC, nút X hoặc vùng ngoài để đóng</span>
           </div>
         </div>
       )}

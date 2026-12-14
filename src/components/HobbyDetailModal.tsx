@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, ArrowLeft, ArrowRight, Sparkles, CheckCircle2, Heart, Maximize2, ZoomIn, ZoomOut, Download } from 'lucide-react';
+import { X, ArrowLeft, ArrowRight, CheckCircle2, Heart, ZoomIn, ZoomOut, Download } from 'lucide-react';
 import { Hobby } from '../types/portfolio';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
@@ -16,7 +16,6 @@ export const HobbyDetailModal: React.FC<HobbyDetailModalProps> = ({
   onNavigateNext,
   onNavigatePrev
 }) => {
-  const [showColor, setShowColor] = useState(true);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
 
@@ -85,25 +84,6 @@ export const HobbyDetailModal: React.FC<HobbyDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Nút xem kích thước thật */}
-              <button
-                onClick={() => setIsLightboxOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#f59e0b] hover:bg-[#ea580c] text-black rounded-[0.25rem] text-xs font-bold transition-colors cursor-pointer shadow-sm"
-                title="Xem ảnh đúng kích cỡ đầy đủ"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Xem kích cỡ gốc</span>
-              </button>
-
-              {/* Nút bật tắt màu gốc */}
-              <button
-                onClick={() => setShowColor(!showColor)}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-[#e5e5e5] dark:border-[#333333] rounded-[0.25rem] text-xs font-medium text-black dark:text-white hover:border-black dark:hover:border-white transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{showColor ? 'Đen trắng' : 'Màu gốc'}</span>
-              </button>
-
               {/* Nút đóng */}
               <button
                 onClick={onClose}
@@ -122,7 +102,6 @@ export const HobbyDetailModal: React.FC<HobbyDetailModalProps> = ({
             <div 
               onClick={() => setIsLightboxOpen(true)}
               className="group relative max-h-[500px] min-h-[260px] overflow-hidden rounded-[0.25rem] bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] flex items-center justify-center cursor-zoom-in"
-              title="Nhấp để xem kích cỡ gốc phóng to"
             >
               {/* Ảnh nền mờ tràn viền */}
               <img
@@ -137,16 +116,8 @@ export const HobbyDetailModal: React.FC<HobbyDetailModalProps> = ({
                 src={hobby.imageUrl}
                 alt={hobby.title}
                 referrerPolicy="no-referrer"
-                className={`relative z-10 max-h-[480px] max-w-full object-contain mx-auto transition-all duration-500 ease-out group-hover:scale-[1.02] ${
-                  showColor ? 'grayscale-0' : 'grayscale contrast-[1.12]'
-                }`}
+                className="relative z-10 max-h-[480px] max-w-full object-contain mx-auto transition-all duration-500 ease-out group-hover:scale-[1.02]"
               />
-
-              {/* Gợi ý nhấp chuột phóng to */}
-              <div className="absolute bottom-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 bg-black/80 backdrop-blur-md border border-white/20 text-white rounded-[0.25rem] text-xs font-mono opacity-85 group-hover:opacity-100 transition-opacity">
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Nhấp xem ảnh đúng kích cỡ</span>
-              </div>
 
               {/* Tag tiêu đề góc dưới trái */}
               <div className="absolute bottom-4 left-4 z-20 pointer-events-none">
@@ -314,10 +285,9 @@ export const HobbyDetailModal: React.FC<HobbyDetailModalProps> = ({
 
           {/* Thanh thông tin dưới cùng Lightbox */}
           <div 
-            className="text-center text-xs text-white/70 font-mono pt-3 border-t border-white/20 z-20 flex flex-col sm:flex-row items-center justify-between gap-2"
+            className="text-center text-xs text-white/70 font-mono pt-3 border-t border-white/20 z-20 flex items-center justify-end gap-2"
             onClick={(e) => e.stopPropagation()}
           >
-            <span>Nhấp trực tiếp vào ảnh để phóng to/thu nhỏ · Nhấn ESC, nút X hoặc vùng ngoài để quay lại</span>
             <span className="text-white font-semibold">{hobby.category}</span>
           </div>
         </div>

@@ -85,8 +85,7 @@ export const HobbiesSection: React.FC<HobbiesSectionProps> = ({ onSelectHobby })
 
                 <div className="mt-6 pt-4 border-t border-[#f2f2f2] dark:border-[#262626] flex items-center justify-between text-xs text-[#808080] dark:text-[#a3a3a3]">
                   <span className="font-mono">MINIMALIST PERSPECTIVE</span>
-                  <div className="flex items-center gap-1 text-[#c2410c] dark:text-[#fbbf24] font-semibold group-hover:underline underline-offset-4 transition-colors">
-                    <span>Xem chi tiết &amp; ảnh lớn</span>
+                  <div className="flex items-center text-[#c2410c] dark:text-[#fbbf24] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
                 </div>

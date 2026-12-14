@@ -57,9 +57,8 @@ export const SportsSection: React.FC = () => {
 
               {/* Nút phóng to hiển thị khi hover */}
               <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center pointer-events-none">
-                <span className="p-2.5 bg-[#f59e0b] text-black rounded-full shadow-lg flex items-center gap-1.5 text-xs font-semibold px-3.5 backdrop-blur-sm">
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>Xem ảnh kích thước thật</span>
+                <span className="p-3 bg-[#f59e0b] text-black rounded-full shadow-lg flex items-center justify-center backdrop-blur-sm">
+                  <Maximize2 className="w-4 h-4" />
                 </span>
               </div>
 
@@ -174,14 +173,6 @@ export const SportsSection: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
               className="max-h-[82vh] max-w-[95vw] w-auto h-auto object-contain rounded-[0.25rem] shadow-2xl select-none"
             />
-          </div>
-
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="pt-3 border-t border-[#333333] flex items-center justify-between text-xs text-[#888888] font-mono"
-          >
-            <span>Tỉ lệ chuẩn 16:9 · Hiển thị không bị cắt cúp</span>
-            <span>Nhấn ESC, nút X hoặc vùng ngoài để đóng</span>
           </div>
         </div>
       )}
