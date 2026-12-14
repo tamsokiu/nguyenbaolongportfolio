@@ -88,7 +88,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 src={featuredArtwork.imageUrl}
                 alt={featuredArtwork.title}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover grayscale contrast-[1.12] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
               />
               
               {/* Overlay Scrim & Metadata */}

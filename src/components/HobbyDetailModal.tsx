@@ -98,25 +98,17 @@ export const HobbyDetailModal: React.FC<HobbyDetailModalProps> = ({
           {/* Modal Body */}
           <div data-lightbox-scroll="true" className="overflow-y-auto overscroll-contain p-6 sm:p-8 space-y-8">
             
-            {/* Khung ảnh chính (Hiển thị trọn vẹn đúng tỷ lệ với nền tối mờ) */}
+            {/* Khung ảnh chính (Hiển thị trọn vẹn đúng tỷ lệ) */}
             <div 
               onClick={() => setIsLightboxOpen(true)}
               className="group relative max-h-[500px] min-h-[260px] overflow-hidden rounded-[0.25rem] bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] flex items-center justify-center cursor-zoom-in"
             >
-              {/* Ảnh nền mờ tràn viền */}
-              <img
-                src={hobby.imageUrl}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 w-full h-full object-cover blur-xl opacity-30 scale-110 pointer-events-none"
-              />
-
               {/* Ảnh chính hiển thị ĐÚNG TỶ LỆ, không bao giờ bị cắt xén (object-contain) */}
               <img
                 src={hobby.imageUrl}
                 alt={hobby.title}
                 referrerPolicy="no-referrer"
-                className="relative z-10 max-h-[480px] max-w-full object-contain mx-auto transition-all duration-500 ease-out group-hover:scale-[1.02]"
+                className="relative z-10 max-h-[480px] max-w-full object-contain mx-auto transition-transform duration-500 ease-out group-hover:scale-[1.02]"
               />
 
               {/* Tag tiêu đề góc dưới trái */}

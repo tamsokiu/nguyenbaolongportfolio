@@ -32,7 +32,7 @@ export const HobbiesSection: React.FC<HobbiesSectionProps> = ({ onSelectHobby })
         <div className="mt-6 flex items-center justify-between text-xs text-[#808080] dark:text-[#a3a3a3] font-mono pb-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-[#d97706] dark:text-[#f59e0b]" />
-            <span>NHẤP VÀO TỪNG MỤC ĐỂ MỞ TRANG CHI TIẾT &amp; ẢNH LỚN · HOVER ĐỂ HIỆN MÀU GỐC</span>
+            <span>NHẤP VÀO TỪNG MỤC ĐỂ MỞ TRANG CHI TIẾT &amp; ẢNH LỚN</span>
           </div>
           <span className="hidden sm:inline-block">4 SỞ THÍCH TIÊU BIỂU</span>
         </div>
@@ -45,13 +45,13 @@ export const HobbiesSection: React.FC<HobbiesSectionProps> = ({ onSelectHobby })
               onClick={() => onSelectHobby(hobby)}
               className="group bg-[#ffffff] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] overflow-hidden flex flex-col justify-between transition-all duration-300 hover:border-[#f59e0b] dark:hover:border-[#f59e0b] hover:shadow-lg cursor-pointer"
             >
-              {/* Image Container với hiệu ứng Grayscale -> Màu gốc khi hover */}
+              {/* Image Container hiển thị đúng màu nguyên bản */}
               <div className="relative aspect-[16/10] overflow-hidden bg-black">
                 <img
                   src={hobby.imageUrl}
                   alt={hobby.title}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover grayscale group-hover:grayscale-0 contrast-[1.1] group-hover:contrast-100 transition-all duration-700 ease-out group-hover:scale-105"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                 />
 
                 {/* Tag góc trên */}

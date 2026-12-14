@@ -1704,7 +1704,7 @@ export const AlbumSection: React.FC = () => {
                             <img
                               src={photo.imageUrl}
                               alt={photo.title}
-                              className="w-full h-full object-cover transition-all duration-500 group-hover:scale-105 filter grayscale group-hover:grayscale-0"
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                               loading="lazy"
                             />
 

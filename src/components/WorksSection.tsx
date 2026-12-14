@@ -159,7 +159,7 @@ export const WorksSection: React.FC<WorksSectionProps> = ({
                       alt={work.title}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover grayscale contrast-[1.08] transition-transform duration-700 ease-out group-hover:scale-105"
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                     />
 
                     {/* Badge top-left */}
@@ -252,7 +252,7 @@ export const WorksSection: React.FC<WorksSectionProps> = ({
                     src={work.imageUrl}
                     alt={work.title}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover grayscale contrast-[1.1] hover:scale-102 transition-transform duration-500"
+                    className="w-full h-full object-cover hover:scale-102 transition-transform duration-500"
                   />
                 </div>
 

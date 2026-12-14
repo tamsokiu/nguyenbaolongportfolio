@@ -151,7 +151,7 @@ Verified by Curatorial Council.
                 src={artwork.imageUrl}
                 alt={artwork.title}
                 referrerPolicy="no-referrer"
-                className={`max-w-full max-h-[460px] object-contain grayscale contrast-[1.12] transition-transform duration-300 rounded-[0.25rem] ${
+                className={`max-w-full max-h-[460px] object-contain transition-transform duration-300 rounded-[0.25rem] ${
                   isZoomed ? 'scale-150 cursor-zoom-out' : 'scale-100 cursor-zoom-in'
                 }`}
                 onClick={() => setIsZoomed(!isZoomed)}

@@ -144,7 +144,7 @@ Berlin Atelier · New York SoHo · Kyoto Sanctuary
                       <img
                         src={work.imageUrl}
                         alt={work.title}
-                        className="w-full h-full object-cover grayscale contrast-[1.1] group-hover:scale-105 transition-transform"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                     </div>
                     <span className="text-[10px] font-mono text-[#808080]">NO. {work.catalogNumber}</span>

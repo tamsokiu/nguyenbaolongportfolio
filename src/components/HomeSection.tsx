@@ -100,7 +100,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
           <div className="lg:col-span-5 flex justify-center lg:justify-end">
             <div className="relative w-full max-w-md bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] p-3 shadow-sm group hover:border-[#f59e0b] dark:hover:border-[#f59e0b] transition-colors duration-300">
               
-              {/* Khung ảnh Grayscale */}
+              {/* Khung ảnh chân dung màu nguyên bản */}
               <div
                 onClick={() => setIsPortraitLightboxOpen(true)}
                 className="relative aspect-[4/5] overflow-hidden bg-black rounded-[0.25rem] cursor-pointer"
@@ -110,7 +110,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
                   src={PERSONAL_INFO.avatarUrl}
                   alt="Nguyễn Bảo Long"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover grayscale group-hover:grayscale-0 contrast-[1.12] transition-all duration-700 ease-out group-hover:scale-[1.03]"
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
 
                 {/* Gợi ý phóng to khi hover */}
@@ -133,7 +133,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
 
               {/* Tag chân ảnh */}
               <div className="mt-3 px-2 py-1 flex items-center justify-between text-[11px] font-mono text-[#808080] dark:text-[#a3a3a3]">
-                <span>BLACK &amp; WHITE MINIMALIST</span>
+                <span>PERSONAL PORTFOLIO</span>
                 <span>HAI PHONG · VN</span>
               </div>
             </div>

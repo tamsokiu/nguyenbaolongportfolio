@@ -118,7 +118,7 @@ export const EducationSection: React.FC = () => {
                   {/* Cột Phải: Education Card kèm ảnh Grayscale */}
                   <div className={`w-full md:w-1/2 pl-14 sm:pl-20 md:pl-0 ${isEven ? 'md:order-2 md:pl-14' : 'md:pr-14'}`}>
                     <div className="bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] p-3 overflow-hidden group hover:border-[#f59e0b] dark:hover:border-[#f59e0b] transition-colors">
-                      {/* Ảnh trường học Grayscale */}
+                      {/* Ảnh trường học màu nguyên bản */}
                       <div
                         onClick={() => setLightboxStage(stage)}
                         className="relative aspect-[16/10] overflow-hidden rounded-[0.25rem] bg-black cursor-pointer"
@@ -128,7 +128,7 @@ export const EducationSection: React.FC = () => {
                           src={stage.imageUrl}
                           alt={stage.schoolName}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover grayscale group-hover:grayscale-0 contrast-[1.12] transition-all duration-700 ease-out group-hover:scale-105"
+                          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                         />
                         <div className="absolute top-3 right-3 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
                           <span className="p-2 bg-[#f59e0b] text-black rounded-full shadow-md inline-flex items-center justify-center">
@@ -137,7 +137,7 @@ export const EducationSection: React.FC = () => {
                         </div>
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-4 pointer-events-none">
                           <span className="text-[11px] font-mono text-[#fbbf24]">
-                            {index === 0 ? 'MINH HỌA TRƯỜNG HỌC · B&W' : 'TRƯỜNG ĐẠI HỌC HẢI PHÒNG'}
+                            {index === 0 ? 'MINH HỌA TRƯỜNG HỌC' : 'TRƯỜNG ĐẠI HỌC HẢI PHÒNG'}
                           </span>
                         </div>
                       </div>

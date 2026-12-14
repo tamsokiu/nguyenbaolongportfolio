@@ -52,7 +52,7 @@ export const SportsSection: React.FC = () => {
                 src={SPORTS_DATA.heroImage}
                 alt="Bóng đá Nguyễn Bảo Long"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover grayscale contrast-[1.15] transition-all duration-700 ease-out group-hover:scale-105 group-hover:grayscale-0"
+                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
               />
 
               {/* Nút phóng to hiển thị khi hover */}
