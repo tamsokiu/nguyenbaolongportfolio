@@ -64,16 +64,16 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
               </span>
             </h1>
 
-            {/* Đoạn mô tả phong cách Minimalist */}
+            {}
             <p className="mt-6 md:mt-8 text-base sm:text-lg text-[#4c4546] dark:text-[#a3a3a3] font-normal leading-relaxed max-w-xl text-balance">
               {PERSONAL_INFO.bioShort}
             </p>
 
-            {/* Nút đen chữ trắng: KHÁM PHÁ VỀ MÌNH */}
+            {}
             <div className="mt-8 md:mt-12 flex flex-wrap items-center gap-4">
               <button
                 onClick={() => onNavigateTab('about')}
-                className="editorial-btn-primary cursor-pointer text-sm uppercase tracking-wider font-semibold group"
+                className="editorial-btn-primary cursor-pointer text-sm uppercase tracking-wider font-semibold group text-white hover:text-[#4ade80]"
               >
                 <span>KHÁM PHÁ VỀ MÌNH</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
