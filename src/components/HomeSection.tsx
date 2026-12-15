@@ -146,7 +146,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
           
           <div
             onClick={() => onNavigateTab('about')}
-            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#fbbf24] hover:to-[#f97316] hover:text-black dark:hover:from-[#fbbf24] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
+            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#60a5fa] hover:to-[#f97316] hover:text-black dark:hover:from-[#60a5fa] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
           >
             <div className="flex items-center justify-between mb-3">
               <span className="text-label-caps text-[#c2410c] dark:text-[#fbbf24] group-hover:text-black/80 dark:group-hover:text-black/80">01 / PROFILE</span>
@@ -162,7 +162,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
 
           <div
             onClick={() => onNavigateTab('education')}
-            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#fbbf24] hover:to-[#f97316] hover:text-black dark:hover:from-[#fbbf24] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
+            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#60a5fa] hover:to-[#f97316] hover:text-black dark:hover:from-[#60a5fa] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
           >
             <div className="flex items-center justify-between mb-3">
               <span className="text-label-caps text-[#c2410c] dark:text-[#fbbf24] group-hover:text-black/80 dark:group-hover:text-black/80">02 / EDUCATION</span>
@@ -178,7 +178,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
 
           <div
             onClick={() => onNavigateTab('hobbies')}
-            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#fbbf24] hover:to-[#f97316] hover:text-black dark:hover:from-[#fbbf24] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
+            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#60a5fa] hover:to-[#f97316] hover:text-black dark:hover:from-[#60a5fa] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
           >
             <div className="flex items-center justify-between mb-3">
               <span className="text-label-caps text-[#c2410c] dark:text-[#fbbf24] group-hover:text-black/80 dark:group-hover:text-black/80">03 / PASSION</span>
@@ -194,7 +194,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
 
           <div
             onClick={() => onNavigateTab('sports')}
-            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#fbbf24] hover:to-[#f97316] hover:text-black dark:hover:from-[#fbbf24] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
+            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#60a5fa] hover:to-[#f97316] hover:text-black dark:hover:from-[#60a5fa] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
           >
             <div className="flex items-center justify-between mb-3">
               <span className="text-label-caps text-[#c2410c] dark:text-[#fbbf24] group-hover:text-black/80 dark:group-hover:text-black/80">04 / SPORTS</span>
@@ -210,7 +210,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
 
           <div
             onClick={() => onNavigateTab('album')}
-            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#fbbf24] hover:to-[#f97316] hover:text-black dark:hover:from-[#fbbf24] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
+            className="p-5 bg-[#f2f2f2] dark:bg-[#141414] border border-[#e5e5e5] dark:border-[#262626] rounded-[0.25rem] cursor-pointer hover:border-[#d97706] dark:hover:border-[#f59e0b] hover:bg-gradient-to-br hover:from-[#60a5fa] hover:to-[#f97316] hover:text-black dark:hover:from-[#60a5fa] dark:hover:to-[#f97316] dark:hover:text-black transition-all group"
           >
             <div className="flex items-center justify-between mb-3">
               <span className="text-label-caps text-[#c2410c] dark:text-[#fbbf24] group-hover:text-black/80 dark:group-hover:text-black/80">05 / GALLERY</span>
