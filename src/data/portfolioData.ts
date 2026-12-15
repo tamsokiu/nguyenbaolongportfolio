@@ -10,7 +10,7 @@ export const PERSONAL_INFO = {
   location: 'Hải Phòng, Việt Nam',
   university: 'Trường Đại học Hải Phòng',
   major: 'Công nghệ thông tin (CNTT)',
-  avatarUrl: '/assets/aistudio/699e196c8fb00fee56a1_eca3b94b.jpg',
+  avatarUrl: '/assets/aistudio/public/assets/aistudio/ad3cf99fcd224d7c1433.jpg',
   facebookUrl: 'https://www.facebook.com/hanchaeh/',
   tiktokUrl: 'https://www.tiktok.com/@hanch.aeah?_r=1&_t=ZS-9BHfLtzC7Ay',
   githubUrl: 'https://github.com/tamsokiu',
