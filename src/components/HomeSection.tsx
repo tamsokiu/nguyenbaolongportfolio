@@ -73,7 +73,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
             <div className="mt-8 md:mt-12 flex flex-wrap items-center gap-4">
               <button
                 onClick={() => onNavigateTab('about')}
-                className="editorial-btn-primary cursor-pointer text-sm uppercase tracking-wider font-semibold group text-white hover:text-[#4ade80]"
+                className="editorial-btn-primary cursor-pointer text-sm uppercase tracking-wider font-semibold group"
               >
                 <span>KHÁM PHÁ VỀ MÌNH</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
