@@ -81,7 +81,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigateTab }) => {
 
               <button
                 onClick={() => onNavigateTab('album')}
-                className="editorial-btn-secondary cursor-pointer text-sm uppercase tracking-wider font-semibold"
+                className="editorial-btn-secondary cursor-pointer text-sm uppercase tracking-wider font-semibold hover:text-[#15803d] dark:hover:text-[#4ade80]" 
               >
                 <span>Album</span>
                 <ArrowUpRight className="w-4 h-4" />
